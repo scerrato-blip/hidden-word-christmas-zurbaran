@@ -193,3 +193,117 @@ test("session-core enforces teacher password and sanitizes whiteboard state", as
   assert.equal(revealed.teacherNotes, undefined);
   assert.equal(revealed.notesLog, undefined);
 });
+
+test("session-core board-action handles lobby setup, server-side roll without leaking word, timer, reveal, and scoring", async () => {
+  const store = makeMemoryStore();
+  const expectedPassword = "zurbaran2026";
+
+  const createRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create" }),
+    }),
+    { store, expectedPassword }
+  );
+  const { pin } = await createRes.json();
+
+  // Setup students from board (no password needed)
+  const setupRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "board-action",
+        pin,
+        boardAction: "setup",
+        players: ["Ana", "Luis", "Martha"],
+        mode: "students",
+        timerDuration: 45,
+      }),
+    }),
+    { store, expectedPassword }
+  );
+  assert.equal(setupRes.status, 200);
+  const setupJson = await setupRes.json();
+  assert.equal(setupJson.state.phase, "ready");
+  assert.equal(setupJson.state.players.length, 3);
+
+  // Roll from board: topic visible, hidden word STILL null on board
+  const rollRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "board-action", pin, boardAction: "roll" }),
+    }),
+    { store, expectedPassword }
+  );
+  assert.equal(rollRes.status, 200);
+  const rollJson = await rollRes.json();
+  assert.equal(rollJson.state.phase, "rolled");
+  assert.ok(rollJson.state.currentTopic?.title);
+  assert.equal(rollJson.state.currentWord, null);
+
+  // Teacher GET sees the rolled secret word
+  const teacherGet = await handleSessionRequest(
+    new Request(`http://localhost/api/session?pin=${pin}&role=teacher`, {
+      headers: { "x-teacher-password": expectedPassword },
+    }),
+    { store, expectedPassword }
+  );
+  assert.equal(teacherGet.status, 200);
+  const teacherJson = await teacherGet.json();
+  assert.ok(teacherJson.state.currentWord && teacherJson.state.currentWord.length > 0);
+
+  // Start & stop timer from board
+  await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "board-action", pin, boardAction: "start-timer" }),
+    }),
+    { store, expectedPassword }
+  );
+  const stopRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "board-action", pin, boardAction: "stop-timer" }),
+    }),
+    { store, expectedPassword }
+  );
+  const stopJson = await stopRes.json();
+  assert.equal(stopJson.state.phase, "scoring");
+
+  // Reveal word & submit scores (missed -> -2 for Ana)
+  const revealRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "board-action", pin, boardAction: "reveal-word" }),
+    }),
+    { store, expectedPassword }
+  );
+  const revealJson = await revealRes.json();
+  assert.equal(revealJson.state.currentWord, teacherJson.state.currentWord);
+
+  const scoreRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "board-action",
+        pin,
+        boardAction: "submit-scores",
+        saidWord: false,
+        guesserIndices: [1],
+      }),
+    }),
+    { store, expectedPassword }
+  );
+  const scoreJson = await scoreRes.json();
+  assert.equal(scoreJson.state.phase, "ready");
+  assert.equal(scoreJson.state.roundNumber, 2);
+  assert.equal(scoreJson.state.currentPlayerIndex, 1);
+  assert.deepEqual(scoreJson.state.players.map((p) => p.score), [-2, 0, 0]);
+});

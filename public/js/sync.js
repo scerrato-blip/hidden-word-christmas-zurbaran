@@ -61,6 +61,18 @@ export async function pushTeacherUpdate(pin, password, patch) {
   return parseJsonResponse(res);
 }
 
+export async function pushBoardAction(pin, boardAction, payload = {}) {
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ action: "board-action", pin, boardAction, ...payload }),
+    cache: "no-store",
+  });
+  return parseJsonResponse(res);
+}
+
 export function startPolling({ pin, role, password = "", intervalMs = 1000, onData, onError }) {
   let stopped = false;
   let inFlight = false;

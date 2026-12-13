@@ -1,24 +1,31 @@
 import { VOCABULARY } from "../data/vocabulary.js";
 import { TOPICS, TOPIC_POOLS } from "../data/topics.js";
-import { matchHiddenWord } from "./matcher.js";
 import { calculateRoundScores } from "./scoring.js";
-import { createSpeechController } from "./speech.js";
+import { initSnowCanvas, triggerBurst } from "./fx.js";
 import {
   createSession,
   verifyTeacher,
   fetchSession,
   pushTeacherUpdate,
+  pushBoardAction,
   startPolling,
 } from "./sync.js";
 import {
   setMuted,
   isMuted,
+  toggleMusic,
+  isMusicEnabled,
+  setMusicDuck,
   unlockAudio,
+  playRouletteTick,
+  playTopicLock,
   playDiceRoll,
+  playRevealFanfare,
   playTick,
   playTimeUp,
   playWordDetected,
   playScore,
+  playPodiumFanfare,
 } from "./sound.js";
 
 const STORAGE_KEY = "hidden_word_teacher_auth_v1";
@@ -82,19 +89,27 @@ const app = {
   stopPoll: null,
   timerRaf: null,
   lastDiceToken: 0,
+  lastTeacherDiceToken: 0,
+  boardRouletteRunning: false,
+  teacherRouletteRunning: false,
+  lastWordRevealed: false,
+  lastBoardPhase: "",
   lastSummaryKey: "",
   lastTickSecond: null,
   timeUpFiredForEndsAt: null,
-  speech: createSpeechController(),
-  liveTranscript: "",
-  liveDetected: false,
-  liveMatchedText: null,
+  // Board lobby & scoring state
+  boardDraftPlayers: [],
+  boardDraftDirty: false,
+  boardMode: "students",
+  boardSaidWord: false,
+  lastBoardScoringKey: "",
+  // Teacher mobile state
+  teacherMarkedSaid: false,
   meaningVisible: false,
   flashMeaningVisible: false,
   setupMode: "students",
   setupInitializedForPin: null,
-  speakerOverrideIndex: null,
-  lastScoringRoundKey: "",
+  lastTeacherScoringKey: "",
 };
 
 function showScreen(screenId) {
@@ -104,9 +119,17 @@ function showScreen(screenId) {
 }
 
 function syncMuteButtons() {
-  const icon = isMuted() ? "🔇" : "🔊";
-  $("btn-board-mute").textContent = icon;
-  $("btn-teacher-mute").textContent = icon;
+  const muted = isMuted();
+  $("btn-board-mute").textContent = muted ? "🔇 SFX" : "🔊 SFX";
+  $("btn-teacher-mute").textContent = muted ? "🔇" : "🔊";
+}
+
+function syncMusicButton() {
+  const btn = $("btn-board-music");
+  if (!btn) return;
+  const on = isMusicEnabled();
+  btn.textContent = on ? "🎵 Music: ON" : "🎵 Music: OFF";
+  btn.classList.toggle("music-on", on);
 }
 
 function toggleMute() {
@@ -124,7 +147,6 @@ function stopBackgroundLoops() {
     clearInterval(app.timerRaf);
     app.timerRaf = null;
   }
-  app.speech.stop();
 }
 
 function resetAppToLanding() {
@@ -143,9 +165,18 @@ function enterBoardMode(pin, initialState = null, serverNow = Date.now()) {
   app.pin = pin;
   app.clockOffset = serverNow - Date.now();
   app.lastDiceToken = initialState?.diceRollToken || 0;
+  app.boardRouletteRunning = false;
+  app.lastWordRevealed = Boolean(initialState?.wordRevealed);
+  app.lastBoardPhase = initialState?.phase || "";
   app.lastSummaryKey = "";
   app.lastTickSecond = null;
   app.timeUpFiredForEndsAt = null;
+  app.boardDraftPlayers = Array.isArray(initialState?.players)
+    ? initialState.players.map((p) => ({ ...p }))
+    : [];
+  app.boardDraftDirty = false;
+  app.boardMode = initialState?.mode || "students";
+  app.lastBoardScoringKey = "";
 
   window.history.replaceState({}, "", `/?role=board&pin=${encodeURIComponent(pin)}`);
   showScreen("board-screen");
@@ -184,9 +215,96 @@ function enterBoardMode(pin, initialState = null, serverNow = Date.now()) {
   app.timerRaf = setInterval(updateBoardTimerDisplay, 250);
 }
 
+function renderBoardDraftChips() {
+  const container = $("board-setup-chips");
+  if (!app.boardDraftPlayers.length) {
+    container.innerHTML = `<span class="empty-msg">No players added yet.</span>`;
+    return;
+  }
+  container.innerHTML = app.boardDraftPlayers
+    .map(
+      (p, idx) => `
+      <span class="player-chip">
+        <span>${app.boardMode === "teams" ? "🎄" : "🎅"} ${escapeHtml(p.name)}</span>
+        <button type="button" class="chip-remove" data-remove-idx="${idx}" title="Remove">×</button>
+      </span>
+    `
+    )
+    .join("");
+}
+
+function syncBoardDecisionUI() {
+  const yes = Boolean(app.boardSaidWord);
+  $("btn-board-said-yes").classList.toggle("active", yes);
+  $("btn-board-said-no").classList.toggle("active", !yes);
+  $("board-guessers-section").classList.toggle("hidden", !yes);
+  $("board-missed-notice").classList.toggle("hidden", yes);
+}
+
+function renderTopicHtml(topic, extraClass = "") {
+  const poolInfo = TOPIC_POOLS[topic.pool];
+  const badgeLabel = poolInfo
+    ? `${poolInfo.badge} · ${topic.category}`
+    : topic.category;
+  return `
+    <div class="${extraClass}">
+      <span class="board-topic-badge">${escapeHtml(badgeLabel)}</span>
+      <div class="board-topic-title">${escapeHtml(topic.title)}</div>
+    </div>
+  `;
+}
+
+function animateBoardTopicRoulette(finalTopic, token) {
+  app.boardRouletteRunning = true;
+  const dice = $("board-dice");
+  dice.classList.remove("rolling");
+  void dice.offsetWidth;
+  dice.classList.add("rolling");
+  playDiceRoll();
+
+  const gift = $("mystery-gift-icon");
+  if (gift) gift.classList.add("gift-shake");
+
+  const delays = [55, 65, 75, 85, 95, 110, 125, 145, 165, 190, 215, 240];
+  let step = 0;
+
+  function tick() {
+    if (app.role !== "board" || token !== app.lastDiceToken) {
+      app.boardRouletteRunning = false;
+      if (gift) gift.classList.remove("gift-shake");
+      return;
+    }
+
+    if (step < delays.length) {
+      const sample = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+      $("board-topic-area").innerHTML = renderTopicHtml(sample, "topic-roulette-slot");
+      playRouletteTick(step / delays.length);
+      const wait = delays[step];
+      step += 1;
+      setTimeout(tick, wait);
+      return;
+    }
+
+    app.boardRouletteRunning = false;
+    dice.classList.remove("rolling");
+    if (gift) gift.classList.remove("gift-shake");
+
+    const latestTopic = app.state?.currentTopic || finalTopic;
+    if (latestTopic) {
+      $("board-topic-area").innerHTML = renderTopicHtml(latestTopic, "topic-locked");
+      playTopicLock();
+      triggerBurst({ count: 38, originX: 0.38, originY: 0.42 });
+    }
+  }
+
+  tick();
+}
+
 function renderBoard() {
   const s = app.state;
   if (!s) return;
+
+  setMusicDuck(s.phase === "speaking");
 
   $("board-round-badge").textContent = `Round ${s.roundNumber || 1}`;
   const statusEl = $("board-teacher-status");
@@ -198,23 +316,21 @@ function renderBoard() {
     statusEl.className = "status-pill status-wait";
   }
 
-  // Trigger dice roll animation & sound on new roll
+  let triggeredRouletteNow = false;
   if ((s.diceRollToken || 0) > app.lastDiceToken) {
     app.lastDiceToken = s.diceRollToken;
-    const dice = $("board-dice");
-    dice.classList.remove("rolling");
-    void dice.offsetWidth;
-    dice.classList.add("rolling");
-    playDiceRoll();
-    setTimeout(() => dice.classList.remove("rolling"), 650);
+    triggeredRouletteNow = true;
+    animateBoardTopicRoulette(s.currentTopic, s.diceRollToken);
   }
 
-  // Trigger score jingle on new summary
   if (s.lastRoundSummary && s.wordRevealed) {
     const sumKey = `${s.roundNumber}-${s.lastRoundSummary.text}`;
     if (sumKey !== app.lastSummaryKey) {
       app.lastSummaryKey = sumKey;
       playScore(s.lastRoundSummary.outcomeType);
+      if (s.lastRoundSummary.outcomeType === "perfect" || s.lastRoundSummary.outcomeType === "hidden") {
+        triggerBurst({ count: 75, originX: 0.5, originY: 0.4 });
+      }
     }
   }
 
@@ -224,44 +340,67 @@ function renderBoard() {
   $("board-lobby").classList.toggle("hidden", !isLobby);
   $("board-active").classList.toggle("hidden", isLobby || isPodium);
   $("board-podium").classList.toggle("hidden", !isPodium);
+  $("btn-board-edit-players").classList.toggle("hidden", isLobby);
+  $("btn-board-podium").classList.toggle("hidden", isLobby || isPodium);
 
-  // Lobby player chips if teacher already configured them while in lobby
-  const lobbyPlayersEl = $("board-lobby-players");
-  if (s.players?.length > 0) {
-    lobbyPlayersEl.classList.remove("hidden");
-    lobbyPlayersEl.innerHTML = s.players
-      .map((p) => `<span class="player-chip">🎅 ${escapeHtml(p.name)}</span>`)
-      .join("");
-  } else {
-    lobbyPlayersEl.classList.add("hidden");
-    lobbyPlayersEl.innerHTML = "";
+  if (isLobby) {
+    app.lastBoardPhase = "lobby";
+    if (!app.boardDraftDirty && Array.isArray(s.players)) {
+      app.boardDraftPlayers = s.players.map((p) => ({ ...p }));
+      app.boardMode = s.mode || "students";
+      document.querySelectorAll(".board-seg-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.mode === app.boardMode);
+      });
+      $("btn-board-preset-teams").classList.toggle("hidden", app.boardMode !== "teams");
+    }
+    renderBoardDraftChips();
+    return;
   }
 
   if (isPodium) {
+    if (app.lastBoardPhase !== "podium") {
+      app.lastBoardPhase = "podium";
+      playPodiumFanfare();
+      triggerBurst({ count: 95, originX: 0.5, originY: 0.35 });
+    }
     renderBoardPodium(s.players || []);
     return;
   }
 
-  if (isLobby) return;
+  app.lastBoardPhase = s.phase;
 
   // Active Game Board
-  const currentPlayer = s.players?.[s.currentPlayerIndex];
+  const players = s.players || [];
+  const currentPlayer = players[s.currentPlayerIndex];
   $("board-mode-tag").textContent =
     s.mode === "teams" ? "🎄 CURRENT TEAM" : "🎤 CURRENT SPEAKER";
   $("board-speaker-name").textContent = currentPlayer ? currentPlayer.name : "Waiting…";
 
-  if (s.currentTopic) {
-    const poolInfo = TOPIC_POOLS[s.currentTopic.pool];
-    const badgeLabel = poolInfo
-      ? `${poolInfo.badge} · ${s.currentTopic.category}`
-      : s.currentTopic.category;
-    $("board-topic-area").innerHTML = `
-      <span class="board-topic-badge">${escapeHtml(badgeLabel)}</span>
-      <div class="board-topic-title">${escapeHtml(s.currentTopic.title)}</div>
-    `;
-  } else {
-    $("board-topic-area").innerHTML = `<div class="waiting-prompt">Waiting for Teacher to roll the Christmas dice…</div>`;
+  const boardSel = $("board-speaker-select");
+  boardSel.innerHTML = players
+    .map(
+      (p, idx) =>
+        `<option value="${idx}" ${idx === s.currentPlayerIndex ? "selected" : ""}>${escapeHtml(p.name)}</option>`
+    )
+    .join("");
+
+  if (!app.boardRouletteRunning && !triggeredRouletteNow) {
+    if (s.currentTopic) {
+      $("board-topic-area").innerHTML = renderTopicHtml(s.currentTopic);
+    } else {
+      $("board-topic-area").innerHTML = `<div class="waiting-prompt">Click the dice to pick a Topic &amp; Hidden Word!</div>`;
+    }
   }
+
+  const isSpeaking = s.phase === "speaking";
+  const isScoring = s.phase === "scoring";
+  const isRolled = s.phase === "rolled";
+
+  $("btn-board-roll").classList.toggle("hidden", isSpeaking || isScoring);
+  $("btn-board-reroll-topic").classList.toggle("hidden", !isRolled);
+  $("btn-board-reroll-word").classList.toggle("hidden", !isRolled);
+  $("btn-board-start-timer").classList.toggle("hidden", !isRolled);
+  $("btn-board-stop-timer").classList.toggle("hidden", !isSpeaking);
 
   const phaseLabels = {
     ready: "GET READY",
@@ -274,9 +413,19 @@ function renderBoard() {
   // Mystery vs Revealed Word
   const hiddenView = $("board-word-hidden-view");
   const revealedView = $("board-word-revealed-view");
-  if (s.wordRevealed && s.currentWord) {
+  const isRevealedNow = Boolean(s.wordRevealed && s.currentWord);
+  if (isRevealedNow) {
     hiddenView.classList.add("hidden");
     revealedView.classList.remove("hidden");
+    if (!app.lastWordRevealed) {
+      revealedView.classList.remove("word-unwrap");
+      void revealedView.offsetWidth;
+      revealedView.classList.add("word-unwrap");
+      if (s.phase === "scoring") {
+        playRevealFanfare();
+        triggerBurst({ count: 55, originX: 0.42, originY: 0.65 });
+      }
+    }
     $("board-revealed-word").textContent = s.currentWord;
     $("board-revealed-meta").textContent = s.currentUnit
       ? `${s.currentUnit}${s.currentTranslation ? ` — "${s.currentTranslation}"` : ""}`
@@ -292,9 +441,36 @@ function renderBoard() {
     hiddenView.classList.remove("hidden");
     revealedView.classList.add("hidden");
   }
+  app.lastWordRevealed = isRevealedNow;
+
+  // Board Scoring Panel
+  $("board-scoring-panel").classList.toggle("hidden", !isScoring);
+  if (isScoring) {
+    const scoringKey = `${s.roundNumber}-${s.currentPlayerIndex}-${s.currentTopic?.id || ""}`;
+    if (scoringKey !== app.lastBoardScoringKey) {
+      app.lastBoardScoringKey = scoringKey;
+      app.boardSaidWord = Boolean(s.teacherConfirmedSaid);
+      syncBoardDecisionUI();
+      $("board-guesser-list").innerHTML = players
+        .map((p, idx) => {
+          if (idx === s.currentPlayerIndex) return "";
+          return `
+            <label class="guesser-chk-label">
+              <input type="checkbox" class="board-guesser-chk" value="${idx}" />
+              <span>${escapeHtml(p.name)}</span>
+            </label>
+          `;
+        })
+        .join("");
+    }
+    $("btn-board-reveal-word").disabled = Boolean(s.wordRevealed);
+    $("btn-board-reveal-word").textContent = s.wordRevealed
+      ? "🎁 Revealed"
+      : "🎁 Reveal Hidden Word";
+  }
 
   // Leaderboard sorted descending
-  const sorted = (s.players || [])
+  const sorted = players
     .map((p, idx) => ({ ...p, originalIndex: idx }))
     .sort((a, b) => (b.score || 0) - (a.score || 0));
 
@@ -323,12 +499,22 @@ function updateBoardTimerDisplay() {
   const s = app.state;
   if (!s) return;
   const timerEl = $("board-timer");
+  const ringEl = $("timer-ring-progress");
+  const RING_CIRC = 339.292;
+  const totalDur = Math.max(1, Number(s.timerDuration) || 60);
 
   if (s.phase === "speaking" && s.timerEndsAt) {
     const serverNow = Date.now() + app.clockOffset;
-    const remSec = Math.max(0, Math.ceil((s.timerEndsAt - serverNow) / 1000));
+    const remMs = Math.max(0, s.timerEndsAt - serverNow);
+    const remSec = Math.ceil(remMs / 1000);
     timerEl.textContent = formatTime(remSec);
-    timerEl.classList.toggle("urgent", remSec > 0 && remSec <= 10);
+    const urgent = remSec > 0 && remSec <= 10;
+    timerEl.classList.toggle("urgent", urgent);
+    if (ringEl) {
+      const ratio = Math.min(1, Math.max(0, remMs / (totalDur * 1000)));
+      ringEl.style.strokeDashoffset = String(RING_CIRC * (1 - ratio));
+      ringEl.classList.toggle("urgent", urgent);
+    }
 
     if (remSec > 0 && remSec <= 10 && app.lastTickSecond !== remSec) {
       app.lastTickSecond = remSec;
@@ -337,29 +523,57 @@ function updateBoardTimerDisplay() {
     if (remSec <= 0 && app.timeUpFiredForEndsAt !== s.timerEndsAt) {
       app.timeUpFiredForEndsAt = s.timerEndsAt;
       playTimeUp();
+      if (app.role === "board") {
+        pushBoardAction(app.pin, "stop-timer").then((res) => {
+          app.clockOffset = res.serverNow - Date.now();
+          app.state = res.state;
+          renderBoard();
+        }).catch(() => {});
+      }
     }
   } else if (s.phase === "scoring" && s.remainingOnStop != null) {
     timerEl.textContent = formatTime(s.remainingOnStop);
     timerEl.classList.remove("urgent");
+    if (ringEl) {
+      const ratio = Math.min(1, Math.max(0, s.remainingOnStop / totalDur));
+      ringEl.style.strokeDashoffset = String(RING_CIRC * (1 - ratio));
+      ringEl.classList.remove("urgent");
+    }
   } else {
-    timerEl.textContent = formatTime(s.timerDuration || 60);
+    timerEl.textContent = formatTime(totalDur);
     timerEl.classList.remove("urgent");
+    if (ringEl) {
+      ringEl.style.strokeDashoffset = "0";
+      ringEl.classList.remove("urgent");
+    }
   }
 }
 
 function renderBoardPodium(players) {
   const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
-  const medals = ["🥇", "🥈", "🥉"];
   const top3 = sorted.slice(0, 3);
   const rest = sorted.slice(3);
 
-  $("podium-top3").innerHTML = top3
+  // Order visually as [2nd, 1st, 3rd] when 3+ players
+  const podiumEntries = top3.length === 3
+    ? [
+        { player: top3[1], medal: "🥈", cls: "p-second" },
+        { player: top3[0], medal: "👑 🥇", cls: "p-first" },
+        { player: top3[2], medal: "🥉", cls: "p-third" },
+      ]
+    : top3.map((p, idx) => ({
+        player: p,
+        medal: idx === 0 ? "👑 🥇" : "🥈",
+        cls: idx === 0 ? "p-first" : "p-second",
+      }));
+
+  $("podium-top3").innerHTML = podiumEntries
     .map(
-      (p, idx) => `
-      <div class="podium-card ${idx === 0 ? "p-first" : ""}">
-        <div class="podium-medal">${medals[idx]}</div>
-        <div class="podium-name">${escapeHtml(p.name)}</div>
-        <div class="podium-pts">${p.score || 0} pts</div>
+      ({ player, medal, cls }) => `
+      <div class="podium-card ${cls}">
+        <div class="podium-medal">${medal}</div>
+        <div class="podium-name">${escapeHtml(player.name)}</div>
+        <div class="podium-pts">${player.score || 0} pts</div>
       </div>
     `
     )
@@ -407,6 +621,9 @@ async function connectTeacher(pin, password) {
   app.state = res.state;
   app.clockOffset = res.serverNow - Date.now();
   app.setupInitializedForPin = null;
+  app.lastTeacherDiceToken = res.state?.diceRollToken || 0;
+  app.teacherRouletteRunning = false;
+  app.teacherMarkedSaid = Boolean(res.state?.wordDetected);
 
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ pin, password }));
@@ -437,12 +654,18 @@ async function connectTeacher(pin, password) {
     pin,
     role: "teacher",
     password,
-    intervalMs: 2000,
+    intervalMs: 1000,
     onData: (payload) => {
       app.clockOffset = payload.serverNow - Date.now();
-      // Only update remote state if server is newer and we aren't actively speaking
-      if (payload.state.version > (app.state?.version || 0) && app.state?.phase !== "speaking") {
+      if (payload.state.version > (app.state?.version || 0)) {
+        const prevPlayersEmpty = !(app.state?.players?.length);
         app.state = payload.state;
+        app.teacherMarkedSaid = Boolean(payload.state.wordDetected);
+        if (prevPlayersEmpty && payload.state.players?.length > 0) {
+          app.setupInitializedForPin = null;
+          hydrateSetupFormFromState();
+          switchTeacherTab("controls");
+        }
         renderTeacher();
       }
     },
@@ -480,7 +703,6 @@ function hydrateSetupFormFromState() {
     c.checked = topicSet.has(c.value);
   });
 
-  $("setup-speech-lang").value = s.speechLang || "en-GB";
   updateSetupPoolCounts();
 }
 
@@ -521,6 +743,59 @@ async function applyTeacherPatch(patch) {
   renderTeacher();
 }
 
+function syncTeacherWordSaidUI() {
+  const said = Boolean(app.teacherMarkedSaid);
+  const pill = $("word-said-pill");
+  const toggleBtn = $("btn-toggle-word-said");
+
+  if (said) {
+    pill.textContent = "✅ Word Said!";
+    pill.className = "detection-pill pill-detected";
+    toggleBtn.textContent = "✅ Hidden Word SAID! (Tap to undo)";
+    toggleBtn.className = "btn btn-emerald btn-lg mt-10";
+  } else {
+    pill.textContent = "⏳ Not said yet";
+    pill.className = "detection-pill pill-idle";
+    toggleBtn.textContent = "⭕ Mark Hidden Word as SAID";
+    toggleBtn.className = "btn btn-outline btn-lg mt-10";
+  }
+
+  $("btn-decision-yes").classList.toggle("active", said);
+  $("btn-decision-no").classList.toggle("active", !said);
+  $("teacher-guessers-section").classList.toggle("hidden", !said);
+  $("teacher-missed-notice").classList.toggle("hidden", said);
+}
+
+function animateTeacherWordRoulette(finalWord, token) {
+  app.teacherRouletteRunning = true;
+  const wordEl = $("teacher-hidden-word");
+  wordEl.classList.add("word-roulette-spinning");
+  const delays = [50, 60, 70, 85, 100, 120, 140, 165];
+  let step = 0;
+
+  function tick() {
+    if (app.role !== "teacher" || token !== app.lastTeacherDiceToken) {
+      app.teacherRouletteRunning = false;
+      wordEl.classList.remove("word-roulette-spinning");
+      return;
+    }
+    if (step < delays.length) {
+      const sample = VOCABULARY[Math.floor(Math.random() * VOCABULARY.length)];
+      wordEl.textContent = sample.word;
+      const wait = delays[step];
+      step += 1;
+      setTimeout(tick, wait);
+      return;
+    }
+    app.teacherRouletteRunning = false;
+    wordEl.classList.remove("word-roulette-spinning");
+    wordEl.textContent = app.state?.currentWord || finalWord;
+    playWordDetected();
+  }
+
+  tick();
+}
+
 function renderTeacher() {
   const s = app.state;
   if (!s) return;
@@ -552,7 +827,14 @@ function renderTeacher() {
   const hasRolled = Boolean(s.currentWord && s.currentTopic);
   $("reroll-row").classList.toggle("hidden", !hasRolled || s.phase === "speaking");
   $("teacher-secret-card").classList.toggle("hidden", !hasRolled);
-  $("teacher-mic-card").classList.toggle("hidden", !hasRolled);
+  $("teacher-timer-card").classList.toggle("hidden", !hasRolled);
+
+  let triggeredWordRoulette = false;
+  if (hasRolled && (s.diceRollToken || 0) > app.lastTeacherDiceToken) {
+    app.lastTeacherDiceToken = s.diceRollToken;
+    triggeredWordRoulette = true;
+    animateTeacherWordRoulette(s.currentWord, s.diceRollToken);
+  }
 
   if (hasRolled) {
     const poolInfo = TOPIC_POOLS[s.currentTopic.pool];
@@ -561,7 +843,9 @@ function renderTeacher() {
       : s.currentTopic.category;
     $("teacher-topic-title").textContent = s.currentTopic.title;
     $("teacher-word-unit").textContent = s.currentUnit || "Vocabulary";
-    $("teacher-hidden-word").textContent = s.currentWord;
+    if (!app.teacherRouletteRunning && !triggeredWordRoulette) {
+      $("teacher-hidden-word").textContent = s.currentWord;
+    }
     $("teacher-word-meaning").textContent = s.currentTranslation || "";
     $("teacher-word-meaning").classList.toggle("hidden", !app.meaningVisible);
 
@@ -572,27 +856,22 @@ function renderTeacher() {
     $("flash-word-meaning").classList.toggle("hidden", !app.flashMeaningVisible);
   }
 
-  // Mic & timer controls
   const isSpeaking = s.phase === "speaking";
   const isScoring = s.phase === "scoring";
   $("btn-start-speaking").classList.toggle("hidden", isSpeaking || isScoring);
   $("btn-stop-speaking").classList.toggle("hidden", !isSpeaking);
-  $("btn-restart-mic").classList.toggle("hidden", !isSpeaking || !app.speech.isSupported());
-  $("speech-lang-badge").textContent = s.speechLang || "en-GB";
+  $("btn-toggle-word-said").classList.toggle("hidden", !isSpeaking && !isScoring);
 
-  renderDetectionAndTranscript();
+  syncTeacherWordSaidUI();
 
   // Scoring panel
   $("teacher-scoring-card").classList.toggle("hidden", !isScoring);
   if (isScoring) {
     const roundKey = `${s.roundNumber}-${s.currentPlayerIndex}-${s.currentWordId}`;
-    if (roundKey !== app.lastScoringRoundKey) {
-      app.lastScoringRoundKey = roundKey;
-      $("chk-said-word").checked = Boolean(app.liveDetected || s.wordDetected);
-      $("auto-detect-tag").textContent =
-        app.liveDetected || s.wordDetected
-          ? "✅ Auto-detected"
-          : "Not detected — verify";
+    if (roundKey !== app.lastTeacherScoringKey) {
+      app.lastTeacherScoringKey = roundKey;
+      app.teacherMarkedSaid = Boolean(s.wordDetected);
+      syncTeacherWordSaidUI();
       const grid = $("teacher-guesser-list");
       grid.innerHTML = s.players
         .map((p, idx) => {
@@ -614,48 +893,6 @@ function renderTeacher() {
 
   updateTeacherTimerTick();
   renderNotesLog();
-}
-
-function renderDetectionAndTranscript() {
-  const s = app.state;
-  const pill = $("speech-detection-pill");
-  const box = $("teacher-transcript-box");
-  const detected = app.liveDetected || Boolean(s?.wordDetected);
-  const text = app.liveTranscript || s?.transcript || "";
-
-  if (detected) {
-    pill.textContent = "✅ Hidden Word Detected!";
-    pill.className = "detection-pill pill-detected";
-  } else if (s?.phase === "speaking") {
-    pill.textContent = app.speech.isSupported() ? "🎙️ Listening…" : "Manual Check";
-    pill.className = "detection-pill pill-listening";
-  } else {
-    pill.textContent = "🎙️ Ready";
-    pill.className = "detection-pill pill-idle";
-  }
-
-  if (!text.trim()) {
-    box.textContent =
-      s?.phase === "speaking"
-        ? "Listening for English speech…"
-        : 'Tap "Start Timer & Mic" when the student begins speaking…';
-    return;
-  }
-
-  const word = s?.currentWord;
-  if (word) {
-    const m = matchHiddenWord(text, word);
-    if (m.matched) {
-      const before = escapeHtml(text.slice(0, m.startIndex));
-      const match = escapeHtml(text.slice(m.startIndex, m.endIndex));
-      const after = escapeHtml(text.slice(m.endIndex));
-      box.innerHTML = `${before}<mark>${match}</mark>${after}`;
-      box.scrollTop = box.scrollHeight;
-      return;
-    }
-  }
-  box.textContent = text;
-  box.scrollTop = box.scrollHeight;
 }
 
 function updateTeacherTimerTick() {
@@ -707,12 +944,9 @@ async function rollDiceAction({ keepTopic = false, keepWord = false } = {}) {
     nextUsedWordIds = pickedW.nextUsed;
   }
 
-  app.liveTranscript = "";
-  app.liveDetected = false;
-  app.liveMatchedText = null;
+  app.teacherMarkedSaid = false;
   app.meaningVisible = false;
-  app.lastScoringRoundKey = "";
-  $("speech-warning").classList.add("hidden");
+  app.lastTeacherScoringKey = "";
 
   await applyTeacherPatch({
     phase: "rolled",
@@ -725,47 +959,10 @@ async function rollDiceAction({ keepTopic = false, keepWord = false } = {}) {
     usedWordIds: nextUsedWordIds,
     wordRevealed: false,
     wordDetected: false,
-    matchedText: null,
-    transcript: "",
     lastRoundSummary: null,
     timerEndsAt: null,
     remainingOnStop: null,
     diceRollToken: (s.diceRollToken || 0) + 1,
-  });
-}
-
-function startSpeechCapture() {
-  const s = app.state;
-  const word = s?.currentWord || "";
-  $("speech-warning").classList.add("hidden");
-
-  app.speech.start({
-    lang: s?.speechLang || "en-GB",
-    initialTranscript: app.liveTranscript,
-    onTranscript: (text) => {
-      app.liveTranscript = text;
-      if (!app.liveDetected && word) {
-        const res = matchHiddenWord(text, word);
-        if (res.matched) {
-          app.liveDetected = true;
-          app.liveMatchedText = res.matchedText;
-          playWordDetected();
-        }
-      }
-      renderDetectionAndTranscript();
-    },
-    onStatus: (status) => {
-      if (status === "unsupported" || status === "denied" || status === "error") {
-        const pill = $("speech-detection-pill");
-        pill.textContent = status === "denied" ? "Mic Blocked" : "Manual Check";
-        pill.className = "detection-pill pill-error";
-      }
-    },
-    onError: (msg) => {
-      const warn = $("speech-warning");
-      warn.textContent = msg;
-      warn.classList.remove("hidden");
-    },
   });
 }
 
@@ -774,13 +971,8 @@ async function startSpeakingPhase() {
   if (!s) return;
   unlockAudio();
 
-  app.liveTranscript = "";
-  app.liveDetected = false;
-  app.liveMatchedText = null;
+  app.teacherMarkedSaid = false;
   app.timeUpFiredForEndsAt = null;
-
-  // Must start synchronously inside click gesture for mobile Safari/Chrome
-  startSpeechCapture();
 
   const durationMs = (s.timerDuration || 60) * 1000;
   const endsAt = Date.now() + app.clockOffset + durationMs;
@@ -790,8 +982,6 @@ async function startSpeakingPhase() {
     timerEndsAt: endsAt,
     remainingOnStop: null,
     wordDetected: false,
-    matchedText: null,
-    transcript: "",
   });
 }
 
@@ -799,7 +989,6 @@ async function finishSpeakingPhase(remainingSecOverride = null) {
   const s = app.state;
   if (!s || s.phase !== "speaking") return;
 
-  app.speech.stop();
   const serverNow = Date.now() + app.clockOffset;
   const rem =
     remainingSecOverride !== null
@@ -810,9 +999,7 @@ async function finishSpeakingPhase(remainingSecOverride = null) {
     phase: "scoring",
     timerEndsAt: null,
     remainingOnStop: rem,
-    wordDetected: app.liveDetected,
-    matchedText: app.liveMatchedText,
-    transcript: app.liveTranscript,
+    wordDetected: Boolean(app.teacherMarkedSaid),
   });
 }
 
@@ -820,8 +1007,10 @@ async function saveScoresAndNextTurn() {
   const s = app.state;
   if (!s) return;
 
-  const saidWord = $("chk-said-word").checked;
-  const guesserIndices = getSelectedValues(".teacher-guesser-chk").map(Number);
+  const saidWord = Boolean(app.teacherMarkedSaid);
+  const guesserIndices = saidWord
+    ? getSelectedValues(".teacher-guesser-chk").map(Number)
+    : [];
 
   const { updatedPlayers, outcomeType, summaryMessage } = calculateRoundScores({
     players: s.players,
@@ -838,8 +1027,6 @@ async function saveScoresAndNextTurn() {
     topic: s.currentTopic?.title || "",
     word: s.currentWord || "",
     saidWord,
-    matchedText: app.liveMatchedText || s.matchedText || null,
-    transcript: app.liveTranscript || s.transcript || "",
     notes: roundNotes,
     summary: summaryMessage,
   };
@@ -848,10 +1035,8 @@ async function saveScoresAndNextTurn() {
   const nextIndex = (s.currentPlayerIndex + 1) % updatedPlayers.length;
 
   $("teacher-round-notes").value = "";
-  app.liveTranscript = "";
-  app.liveDetected = false;
-  app.liveMatchedText = null;
-  app.lastScoringRoundKey = "";
+  app.teacherMarkedSaid = false;
+  app.lastTeacherScoringKey = "";
 
   await applyTeacherPatch({
     phase: "ready",
@@ -859,6 +1044,7 @@ async function saveScoresAndNextTurn() {
     currentPlayerIndex: nextIndex,
     roundNumber: (s.roundNumber || 1) + 1,
     wordRevealed: true,
+    wordDetected: false,
     lastRoundSummary: { outcomeType, text: summaryMessage },
     notesLog: nextNotesLog,
     timerEndsAt: null,
@@ -896,9 +1082,34 @@ function formatNotesForExport() {
   return log
     .map(
       (e) =>
-        `=== Round ${e.round}: ${e.speaker} ===\nTopic: ${e.topic}\nHidden Word: ${e.word} (${e.saidWord ? "SAID" : "MISSED"})\nResult: ${e.summary}\nTeacher Notes: ${e.notes || "(none)"}\nTranscript: ${e.transcript || "(none)"}\n`
+        `=== Round ${e.round}: ${e.speaker} ===\nTopic: ${e.topic}\nHidden Word: ${e.word} (${e.saidWord ? "SAID" : "MISSED"})\nResult: ${e.summary}\nTeacher Notes: ${e.notes || "(none)"}\n`
     )
     .join("\n");
+}
+
+// ==================== BOARD ACTIONS HELPER ====================
+async function runBoardAction(boardAction, payload = {}) {
+  const res = await pushBoardAction(app.pin, boardAction, payload);
+  app.clockOffset = res.serverNow - Date.now();
+  app.state = res.state;
+  renderBoard();
+}
+
+function addBoardPlayerNames(rawText) {
+  const parts = rawText
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (!parts.length) return;
+  const existing = new Set(app.boardDraftPlayers.map((p) => p.name.toLowerCase()));
+  for (const name of parts) {
+    if (!existing.has(name.toLowerCase())) {
+      app.boardDraftPlayers.push({ name, score: 0 });
+      existing.add(name.toLowerCase());
+    }
+  }
+  app.boardDraftDirty = true;
+  renderBoardDraftChips();
 }
 
 // ==================== EVENT WIRING ====================
@@ -940,6 +1151,11 @@ function bindEvents() {
   });
 
   // Board topbar & modal
+  $("btn-board-music").addEventListener("click", () => {
+    unlockAudio();
+    toggleMusic();
+    syncMusicButton();
+  });
   $("btn-board-mute").addEventListener("click", toggleMute);
   $("btn-teacher-mute").addEventListener("click", toggleMute);
 
@@ -958,6 +1174,162 @@ function bindEvents() {
     $("board-qr-modal").classList.add("hidden");
   });
   $("btn-board-home").addEventListener("click", resetAppToLanding);
+
+  // Board Lobby Student Name Entry
+  document.querySelectorAll(".board-seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      app.boardMode = btn.dataset.mode;
+      document.querySelectorAll(".board-seg-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      $("btn-board-preset-teams").classList.toggle("hidden", app.boardMode !== "teams");
+      renderBoardDraftChips();
+    });
+  });
+
+  $("btn-board-preset-teams").addEventListener("click", () => {
+    app.boardDraftPlayers = [
+      { name: "Reindeer", score: 0 },
+      { name: "Elves", score: 0 },
+      { name: "Snowmen", score: 0 },
+      { name: "Santas", score: 0 },
+    ];
+    app.boardDraftDirty = true;
+    renderBoardDraftChips();
+  });
+
+  $("btn-board-add-player").addEventListener("click", () => {
+    const input = $("board-add-player-input");
+    addBoardPlayerNames(input.value);
+    input.value = "";
+    input.focus();
+  });
+
+  $("board-add-player-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const input = $("board-add-player-input");
+      addBoardPlayerNames(input.value);
+      input.value = "";
+    }
+  });
+
+  $("board-setup-chips").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-remove-idx]");
+    if (!btn) return;
+    const idx = Number(btn.dataset.removeIdx);
+    app.boardDraftPlayers.splice(idx, 1);
+    app.boardDraftDirty = true;
+    renderBoardDraftChips();
+  });
+
+  document.querySelectorAll(".board-time-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const sec = Number(pill.dataset.sec);
+      $("board-setup-timer").value = sec;
+      document.querySelectorAll(".board-time-pill").forEach((p) => {
+        p.classList.toggle("active", p === pill);
+      });
+    });
+  });
+
+  $("btn-board-start-game").addEventListener("click", async () => {
+    unlockAudio();
+    const pendingInput = $("board-add-player-input").value.trim();
+    if (pendingInput) {
+      addBoardPlayerNames(pendingInput);
+      $("board-add-player-input").value = "";
+    }
+    const errEl = $("board-lobby-error");
+    errEl.classList.add("hidden");
+    if (app.boardDraftPlayers.length === 0) {
+      errEl.textContent = "Please add at least one student or team name first.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+    let players = [...app.boardDraftPlayers];
+    if ($("board-setup-shuffle").checked) {
+      players = shuffleArray(players);
+    }
+    const timerDuration = Math.max(15, Math.min(300, Number($("board-setup-timer").value) || 60));
+    try {
+      app.boardDraftDirty = false;
+      await runBoardAction("setup", {
+        players,
+        mode: app.boardMode,
+        timerDuration,
+      });
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove("hidden");
+    }
+  });
+
+  // Board Active Controls
+  $("btn-board-edit-players").addEventListener("click", () => {
+    app.boardDraftDirty = false;
+    runBoardAction("back-to-lobby");
+  });
+  $("btn-board-podium").addEventListener("click", () => runBoardAction("podium"));
+  $("btn-board-play-again").addEventListener("click", () => {
+    app.boardDraftDirty = false;
+    runBoardAction("back-to-lobby");
+  });
+
+  $("board-speaker-select").addEventListener("change", (e) => {
+    const idx = Number(e.target.value);
+    if (Number.isInteger(idx)) runBoardAction("change-speaker", { currentPlayerIndex: idx });
+  });
+
+  $("board-dice").addEventListener("click", () => {
+    unlockAudio();
+    if (app.state?.phase !== "speaking" && app.state?.phase !== "scoring") {
+      runBoardAction("roll");
+    }
+  });
+  $("btn-board-roll").addEventListener("click", () => {
+    unlockAudio();
+    runBoardAction("roll");
+  });
+  $("btn-board-reroll-topic").addEventListener("click", () => runBoardAction("roll", { keepWord: true }));
+  $("btn-board-reroll-word").addEventListener("click", () => runBoardAction("roll", { keepTopic: true }));
+
+  $("btn-board-start-timer").addEventListener("click", () => {
+    unlockAudio();
+    app.timeUpFiredForEndsAt = null;
+    runBoardAction("start-timer");
+  });
+  $("btn-board-stop-timer").addEventListener("click", () => runBoardAction("stop-timer"));
+  $("btn-board-reveal-word").addEventListener("click", () => runBoardAction("reveal-word"));
+
+  $("btn-board-said-yes").addEventListener("click", () => {
+    app.boardSaidWord = true;
+    syncBoardDecisionUI();
+  });
+  $("btn-board-said-no").addEventListener("click", () => {
+    app.boardSaidWord = false;
+    syncBoardDecisionUI();
+  });
+
+  $("btn-board-guess-all").addEventListener("click", () => {
+    document.querySelectorAll(".board-guesser-chk").forEach((c) => {
+      c.checked = true;
+    });
+  });
+  $("btn-board-guess-none").addEventListener("click", () => {
+    document.querySelectorAll(".board-guesser-chk").forEach((c) => {
+      c.checked = false;
+    });
+  });
+
+  $("btn-board-save-scores").addEventListener("click", () => {
+    const saidWord = Boolean(app.boardSaidWord);
+    const guesserIndices = saidWord
+      ? getSelectedValues(".board-guesser-chk").map(Number)
+      : [];
+    app.lastBoardScoringKey = "";
+    runBoardAction("submit-scores", { saidWord, guesserIndices });
+  });
 
   // Teacher login
   $("btn-teacher-back-home").addEventListener("click", resetAppToLanding);
@@ -989,7 +1361,6 @@ function bindEvents() {
   $("btn-teacher-finish").addEventListener("click", async () => {
     if (!app.state) return;
     if (!window.confirm("Finish the game and show the Christmas Podium on the whiteboard?")) return;
-    app.speech.stop();
     await applyTeacherPatch({ phase: "podium", timerEndsAt: null });
   });
 
@@ -999,7 +1370,7 @@ function bindEvents() {
   });
   $("btn-go-setup").addEventListener("click", () => switchTeacherTab("setup"));
 
-  // Setup controls
+  // Teacher Setup controls
   document.querySelectorAll(".seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       app.setupMode = btn.dataset.mode;
@@ -1061,7 +1432,6 @@ function bindEvents() {
     }));
 
     const timerDuration = Math.max(15, Math.min(300, Number($("setup-timer-input").value) || 60));
-    const speechLang = $("setup-speech-lang").value || "en-GB";
 
     const nextPhase = app.state?.phase === "lobby" || app.state?.phase === "podium"
       ? "ready"
@@ -1074,13 +1444,12 @@ function bindEvents() {
       timerDuration,
       vocabLevels,
       topicPools,
-      speechLang,
       phase: nextPhase,
     });
     switchTeacherTab("controls");
   });
 
-  // Controls tab actions
+  // Teacher Controls tab actions
   $("teacher-speaker-select").addEventListener("change", async (e) => {
     const idx = Number(e.target.value);
     if (!Number.isInteger(idx)) return;
@@ -1111,7 +1480,25 @@ function bindEvents() {
 
   $("btn-start-speaking").addEventListener("click", startSpeakingPhase);
   $("btn-stop-speaking").addEventListener("click", () => finishSpeakingPhase(null));
-  $("btn-restart-mic").addEventListener("click", startSpeechCapture);
+
+  $("btn-toggle-word-said").addEventListener("click", async () => {
+    app.teacherMarkedSaid = !app.teacherMarkedSaid;
+    if (app.teacherMarkedSaid) playWordDetected();
+    syncTeacherWordSaidUI();
+    await applyTeacherPatch({ wordDetected: app.teacherMarkedSaid });
+  });
+
+  $("btn-decision-yes").addEventListener("click", async () => {
+    app.teacherMarkedSaid = true;
+    syncTeacherWordSaidUI();
+    await applyTeacherPatch({ wordDetected: true });
+  });
+
+  $("btn-decision-no").addEventListener("click", async () => {
+    app.teacherMarkedSaid = false;
+    syncTeacherWordSaidUI();
+    await applyTeacherPatch({ wordDetected: false });
+  });
 
   $("btn-reveal-word-board").addEventListener("click", async () => {
     await applyTeacherPatch({ wordRevealed: true });
@@ -1158,8 +1545,10 @@ function bindEvents() {
 
 // ==================== BOOT ====================
 async function boot() {
+  initSnowCanvas("fx-canvas");
   bindEvents();
   syncMuteButtons();
+  syncMusicButton();
   updateSetupPoolCounts();
 
   const params = new URLSearchParams(window.location.search);
