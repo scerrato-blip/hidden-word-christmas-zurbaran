@@ -91,6 +91,21 @@ h1, h2, h3, h4 {
   backdrop-filter: blur(8px);
 }
 
+.festive-card,
+.topbar,
+.iwb-dock,
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+.url-preview {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .edition-pill {
   display: inline-block;
   background: linear-gradient(135deg, rgba(214, 48, 49, 0.85), rgba(166, 30, 34, 0.9));
@@ -1648,43 +1663,148 @@ input:focus, textarea:focus, select:focus {
   font-size: 1.04rem;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 960px) {
   .app-shell {
     max-width: 1560px;
     width: 98vw;
-    padding: 14px 20px 60px;
+    padding: 10px 18px 14px;
+  }
+
+  #board-screen {
+    min-height: calc(100dvh - 48px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .board-status-bar {
+    margin-bottom: 0;
+    padding: 8px 14px;
   }
 
   .board-lobby {
-    padding: 24px 28px;
-    gap: 22px;
+    flex: 1;
+    padding: 18px 24px;
+    gap: 14px 24px;
+    align-content: center;
   }
 
-  .board-active {
-    grid-template-columns: 1.65fr 0.75fr;
-    gap: 20px;
-  }
-
-  .board-leaderboard {
-    max-height: calc(100vh - 135px);
+  #board-setup-chips {
+    max-height: 112px;
     overflow-y: auto;
   }
 
-  .board-topic-title {
-    font-size: clamp(1.7rem, 2.5vw, 2.5rem);
+  .qr-box svg {
+    width: 164px;
+    height: 164px;
   }
 
-  .speaker-name {
-    font-size: clamp(2.2rem, 3.6vw, 3.2rem);
+  .giant-pin {
+    font-size: clamp(2.1rem, 3.6vw, 3rem);
+  }
+
+  .board-active {
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 1.7fr 0.72fr;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .board-main-col {
+    gap: 12px;
+    min-height: 0;
+  }
+
+  .speaker-banner-compact {
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 14px;
+  }
+
+  .speaker-banner-compact .speaker-name {
+    font-size: clamp(1.8rem, 3vw, 2.7rem);
+    margin: 0;
+  }
+
+  .stage-grid {
+    flex: 1;
+    gap: 14px;
+  }
+
+  .stage-card {
+    min-height: 185px;
+    padding: 16px;
+  }
+
+  .mystery-box {
+    padding: 14px 18px;
+  }
+
+  .board-active.scoring-focus .stage-grid {
+    display: none;
+  }
+
+  .board-active.scoring-focus #board-scoring-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  #board-guesser-list {
+    grid-template-columns: repeat(3, 1fr);
+    max-height: 190px;
+    overflow-y: auto;
+  }
+
+  .board-leaderboard {
+    max-height: calc(100dvh - 175px);
+    overflow-y: auto;
+  }
+
+  .podium-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .board-topic-title {
+    font-size: clamp(1.65rem, 2.5vw, 2.45rem);
   }
 
   .revealed-word {
-    font-size: clamp(2.2rem, 3.5vw, 3.2rem);
+    font-size: clamp(2.1rem, 3.4vw, 3.1rem);
   }
 
   .lb-row {
-    font-size: 1.12rem;
-    padding: 12px 14px;
+    font-size: 1.1rem;
+    padding: 11px 14px;
+  }
+}
+
+/* Bottom Reachable IWB Touch Dock */
+.iwb-dock {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: rgba(7, 25, 18, 0.9);
+  border: 1.5px solid rgba(245, 196, 81, 0.35);
+  margin-top: auto;
+}
+
+@media (min-width: 720px) {
+  .iwb-dock {
+    margin-left: 175px;
   }
 }
 

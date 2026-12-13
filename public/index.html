@@ -93,22 +93,12 @@
 
     <!-- ==================== 2. CLASSROOM WHITEBOARD ==================== -->
     <section id="board-screen" class="screen hidden">
-      <header class="topbar">
+      <header class="topbar board-status-bar">
         <div class="topbar-left">
-          <span class="brand-mini">🎄 Hidden Word</span>
+          <span class="brand-mini">🎄 Hidden Word · IES Zurbarán</span>
           <span class="pin-badge">PIN: <strong id="board-pin-top">----</strong></span>
           <span id="board-round-badge" class="round-badge">Round 1</span>
           <span id="board-teacher-status" class="status-pill status-wait">Waiting for Teacher…</span>
-        </div>
-        <div class="topbar-actions">
-          <button id="btn-board-edit-players" class="btn-icon hidden" title="Edit Players">⚙️ Players</button>
-          <button id="btn-board-podium" class="btn-icon hidden" title="Show Final Podium">🏆 Podium</button>
-          <button id="btn-board-show-rules" class="btn-icon" title="How to Play &amp; Scoring Rules">❓ Rules</button>
-          <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to connect Teacher Mobile">📲 QR</button>
-          <button id="btn-board-music" class="btn-icon" title="Toggle Christmas Background Music">🎵 Music: OFF</button>
-          <button id="btn-board-mute" class="btn-icon" title="Toggle Sound Effects">🔊 SFX</button>
-          <button id="btn-board-fullscreen" class="btn-icon" title="Toggle Fullscreen">⛶</button>
-          <button id="btn-board-home" class="btn-icon" title="Exit to Home">🏠</button>
         </div>
       </header>
 
@@ -214,12 +204,12 @@
       <div id="board-active" class="board-active hidden">
         <div class="board-main-col">
           <!-- Speaker Spotlight -->
-          <div class="speaker-banner festive-card">
-            <div class="speaker-top-row">
+          <div class="speaker-banner speaker-banner-compact festive-card">
+            <div class="speaker-main-info">
               <span class="speaker-tag" id="board-mode-tag">🎤 CURRENT SPEAKER</span>
-              <select id="board-speaker-select" class="board-speaker-select" aria-label="Select Speaker"></select>
+              <div class="speaker-name" id="board-speaker-name">Waiting…</div>
             </div>
-            <div class="speaker-name" id="board-speaker-name">Waiting…</div>
+            <select id="board-speaker-select" class="board-speaker-select" aria-label="Select Speaker"></select>
           </div>
 
           <!-- Dice + Topic + Timer Stage -->
@@ -325,6 +315,18 @@
           <button type="button" id="btn-board-play-again" class="btn btn-gold btn-sm">🔄 Back to Players Setup</button>
         </div>
       </div>
+
+      <!-- Bottom Reachable IWB Touch Dock -->
+      <nav id="iwb-bottom-dock" class="iwb-dock" aria-label="Whiteboard Controls">
+        <button id="btn-board-edit-players" class="btn-icon hidden" title="Edit Players">⚙️ Players</button>
+        <button id="btn-board-podium" class="btn-icon hidden" title="Show Final Podium">🏆 Podium</button>
+        <button id="btn-board-show-rules" class="btn-icon" title="How to Play &amp; Scoring Rules">❓ Rules</button>
+        <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to connect Teacher Mobile">📲 QR</button>
+        <button id="btn-board-music" class="btn-icon" title="Toggle Christmas Background Music">🎵 Music: OFF</button>
+        <button id="btn-board-mute" class="btn-icon" title="Toggle Sound Effects">🔊 SFX</button>
+        <button id="btn-board-fullscreen" class="btn-icon" title="Toggle Fullscreen">⛶ Fullscreen</button>
+        <button id="btn-board-home" class="btn-icon" title="Exit to Home">🏠 Home</button>
+      </nav>
 
       <!-- Reconnect QR Modal -->
       <div id="board-qr-modal" class="modal-backdrop hidden">

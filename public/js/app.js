@@ -400,6 +400,8 @@ function renderBoard() {
   const isScoring = s.phase === "scoring";
   const isRolled = s.phase === "rolled";
 
+  $("board-active").classList.toggle("scoring-focus", isScoring);
+
   $("btn-board-roll").classList.toggle("hidden", isSpeaking || isScoring);
   $("btn-board-reroll-topic").classList.toggle("hidden", !isRolled);
   $("btn-board-reroll-word").classList.toggle("hidden", !isRolled);
