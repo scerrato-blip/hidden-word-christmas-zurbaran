@@ -1,6 +1,7 @@
 import { VOCABULARY } from "../../public/data/vocabulary.js";
 import { TOPICS } from "../../public/data/topics.js";
 import { calculateRoundScores } from "../../public/js/scoring.js";
+import { buildTurnQueue, advanceTurnState } from "../../public/js/turns.js";
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -11,6 +12,13 @@ const ALLOWED_PATCH_KEYS = new Set([
   "mode",
   "currentPlayerIndex",
   "roundNumber",
+  "turnOrder",
+  "turnQueue",
+  "turnPosition",
+  "currentRound",
+  "totalRounds",
+  "classDurationMin",
+  "classEndsAt",
   "timerDuration",
   "timerEndsAt",
   "remainingOnStop",
@@ -77,6 +85,13 @@ export function sanitizeForBoard(state) {
     mode: state.mode || "students",
     currentPlayerIndex: state.currentPlayerIndex || 0,
     roundNumber: state.roundNumber || 1,
+    turnOrder: state.turnOrder || "random",
+    turnQueue: Array.isArray(state.turnQueue) ? state.turnQueue : [],
+    turnPosition: state.turnPosition || 0,
+    currentRound: state.currentRound || 1,
+    totalRounds: state.totalRounds ?? 2,
+    classDurationMin: state.classDurationMin || 45,
+    classEndsAt: state.classEndsAt || null,
     timerDuration: state.timerDuration || 60,
     timerEndsAt: state.timerEndsAt || null,
     remainingOnStop: state.remainingOnStop ?? null,
@@ -104,6 +119,13 @@ function createInitialState(pin, now) {
     mode: "students",
     currentPlayerIndex: 0,
     roundNumber: 1,
+    turnOrder: "random",
+    turnQueue: [],
+    turnPosition: 0,
+    currentRound: 1,
+    totalRounds: 2,
+    classDurationMin: 45,
+    classEndsAt: null,
     timerDuration: 60,
     timerEndsAt: null,
     remainingOnStop: null,
@@ -167,6 +189,19 @@ function applyBoardAction(state, body, now) {
       score: p.score || existingScores.get(p.name) || 0,
     }));
     state.mode = body?.mode === "teams" ? "teams" : "students";
+    if (body?.turnOrder === "random" || body?.turnOrder === "sequential") {
+      state.turnOrder = body.turnOrder;
+    } else if (!state.turnOrder || (body?.turnOrder === undefined && state.phase === "lobby")) {
+      state.turnOrder = body?.turnOrder || "sequential";
+    }
+    if (body?.totalRounds !== undefined) {
+      const tr = Number(body.totalRounds);
+      state.totalRounds = Number.isFinite(tr) ? Math.max(0, Math.min(20, Math.floor(tr))) : 2;
+    }
+    if (body?.classDurationMin !== undefined) {
+      const cm = Number(body.classDurationMin);
+      state.classDurationMin = Number.isFinite(cm) ? Math.max(10, Math.min(180, Math.floor(cm))) : 45;
+    }
     if (body?.timerDuration !== undefined) {
       state.timerDuration = Math.max(15, Math.min(300, Number(body.timerDuration) || 60));
     }
@@ -176,7 +211,14 @@ function applyBoardAction(state, body, now) {
     if (Array.isArray(body?.topicPools) && body.topicPools.length > 0) {
       state.topicPools = body.topicPools;
     }
-    state.currentPlayerIndex = Math.min(state.currentPlayerIndex || 0, state.players.length - 1);
+    const queue = buildTurnQueue(state.players.length, state.turnOrder);
+    state.turnQueue = queue;
+    state.turnPosition = 0;
+    state.currentRound = 1;
+    state.currentPlayerIndex = queue[0] ?? 0;
+    if (!state.classEndsAt || state.phase === "lobby" || state.phase === "podium" || body?.classDurationMin !== undefined) {
+      state.classEndsAt = now + (state.classDurationMin || 45) * 60 * 1000;
+    }
     if (state.phase === "lobby" || state.phase === "podium") {
       state.phase = "ready";
     }
@@ -270,15 +312,27 @@ function applyBoardAction(state, body, now) {
       summary: summaryMessage,
     };
 
+    const adv = advanceTurnState({
+      playerCount: updatedPlayers.length,
+      turnQueue: state.turnQueue,
+      turnPosition: state.turnPosition,
+      currentRound: state.currentRound || 1,
+      totalRounds: state.totalRounds ?? 2,
+      turnOrder: state.turnOrder || "random",
+    });
+
     state.players = updatedPlayers;
     state.notesLog = [...(state.notesLog || []), logEntry];
-    state.currentPlayerIndex = ((state.currentPlayerIndex || 0) + 1) % updatedPlayers.length;
+    state.turnQueue = adv.turnQueue;
+    state.turnPosition = adv.turnPosition;
+    state.currentRound = adv.currentRound;
+    state.currentPlayerIndex = adv.currentPlayerIndex;
     state.roundNumber = (state.roundNumber || 1) + 1;
     state.wordRevealed = true;
     state.lastRoundSummary = { outcomeType, text: summaryMessage };
     state.timerEndsAt = null;
     state.remainingOnStop = null;
-    state.phase = "ready";
+    state.phase = adv.finishedAllRounds ? "podium" : "ready";
     return { ok: true };
   }
 
@@ -286,6 +340,10 @@ function applyBoardAction(state, body, now) {
     const idx = Number(body?.currentPlayerIndex);
     if (Number.isInteger(idx) && idx >= 0 && idx < (state.players || []).length) {
       state.currentPlayerIndex = idx;
+      if (Array.isArray(state.turnQueue)) {
+        const pos = state.turnQueue.indexOf(idx);
+        if (pos !== -1) state.turnPosition = pos;
+      }
     }
     return { ok: true };
   }

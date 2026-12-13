@@ -98,7 +98,18 @@
           <span class="brand-mini">🎄 Hidden Word · IES Zurbarán</span>
           <span class="pin-badge">PIN: <strong id="board-pin-top">----</strong></span>
           <span id="board-round-badge" class="round-badge">Round 1</span>
+          <span id="board-class-timer" class="class-timer-pill hidden">🏫 Class: 45:00</span>
           <span id="board-teacher-status" class="status-pill status-wait">Waiting for Teacher…</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-board-edit-players" class="btn-icon hidden" title="Edit Players">⚙️ Players</button>
+          <button id="btn-board-podium" class="btn-icon hidden" title="Show Final Podium">🏆 Podium</button>
+          <button id="btn-board-show-rules" class="btn-icon" title="How to Play &amp; Scoring Rules">❓ Rules</button>
+          <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to connect Teacher Mobile">📲 QR</button>
+          <button id="btn-board-music" class="btn-icon" title="Toggle Christmas Background Music">🎵 Music: OFF</button>
+          <button id="btn-board-mute" class="btn-icon" title="Toggle Sound Effects">🔊 SFX</button>
+          <button id="btn-board-fullscreen" class="btn-icon" title="Toggle Fullscreen">⛶</button>
+          <button id="btn-board-home" class="btn-icon" title="Exit to Home">🏠</button>
         </div>
       </header>
 
@@ -129,19 +140,33 @@
           </div>
 
           <div class="board-lobby-options">
-            <label class="inline-check">
-              <input type="checkbox" id="board-setup-shuffle" />
-              <span>Shuffle order</span>
-            </label>
             <div class="pill-row">
-              <span class="micro-label" style="margin:0;">⏱️ Timer:</span>
+              <span class="micro-label" style="margin:0;">🔄 Order:</span>
+              <button type="button" class="board-order-btn active" data-order="random">🔀 Random</button>
+              <button type="button" class="board-order-btn" data-order="sequential">📋 In Order</button>
+            </div>
+            <div class="pill-row">
+              <span class="micro-label" style="margin:0;">🔁 Rounds:</span>
+              <button type="button" class="board-rounds-pill" data-rounds="1">1</button>
+              <button type="button" class="board-rounds-pill active" data-rounds="2">2</button>
+              <button type="button" class="board-rounds-pill" data-rounds="3">3</button>
+              <button type="button" class="board-rounds-pill" data-rounds="4">4</button>
+              <button type="button" class="board-rounds-pill" data-rounds="0">∞</button>
+            </div>
+            <div class="pill-row">
+              <span class="micro-label" style="margin:0;">⏱️ Speak:</span>
               <button type="button" class="board-time-pill" data-sec="45">45s</button>
               <button type="button" class="board-time-pill active" data-sec="60">60s</button>
               <button type="button" class="board-time-pill" data-sec="90">90s</button>
               <button type="button" class="board-time-pill" data-sec="120">120s</button>
               <input type="number" id="board-setup-timer" min="15" max="300" value="60" />
             </div>
+            <div class="pill-row">
+              <span class="micro-label" style="margin:0;">🏫 Class (min):</span>
+              <input type="number" id="board-setup-class-min" min="10" max="180" value="45" />
+            </div>
           </div>
+          <div id="board-schedule-est" class="schedule-est-pill est-ok">⏱️ Add players to estimate total time (45 min class)</div>
 
           <p id="board-lobby-error" class="error-text hidden"></p>
           <button type="button" id="btn-board-start-game" class="btn btn-emerald btn-lg mt-10">
@@ -209,7 +234,10 @@
               <span class="speaker-tag" id="board-mode-tag">🎤 CURRENT SPEAKER</span>
               <div class="speaker-name" id="board-speaker-name">Waiting…</div>
             </div>
-            <select id="board-speaker-select" class="board-speaker-select" aria-label="Select Speaker"></select>
+            <div class="speaker-right-controls">
+              <span id="board-up-next" class="up-next-pill hidden">⏭️ Up Next: —</span>
+              <select id="board-speaker-select" class="board-speaker-select" aria-label="Select Speaker"></select>
+            </div>
           </div>
 
           <!-- Dice + Topic + Timer Stage -->
@@ -315,18 +343,6 @@
           <button type="button" id="btn-board-play-again" class="btn btn-gold btn-sm">🔄 Back to Players Setup</button>
         </div>
       </div>
-
-      <!-- Bottom Reachable IWB Touch Dock -->
-      <nav id="iwb-bottom-dock" class="iwb-dock" aria-label="Whiteboard Controls">
-        <button id="btn-board-edit-players" class="btn-icon hidden" title="Edit Players">⚙️ Players</button>
-        <button id="btn-board-podium" class="btn-icon hidden" title="Show Final Podium">🏆 Podium</button>
-        <button id="btn-board-show-rules" class="btn-icon" title="How to Play &amp; Scoring Rules">❓ Rules</button>
-        <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to connect Teacher Mobile">📲 QR</button>
-        <button id="btn-board-music" class="btn-icon" title="Toggle Christmas Background Music">🎵 Music: OFF</button>
-        <button id="btn-board-mute" class="btn-icon" title="Toggle Sound Effects">🔊 SFX</button>
-        <button id="btn-board-fullscreen" class="btn-icon" title="Toggle Fullscreen">⛶ Fullscreen</button>
-        <button id="btn-board-home" class="btn-icon" title="Exit to Home">🏠 Home</button>
-      </nav>
 
       <!-- Reconnect QR Modal -->
       <div id="board-qr-modal" class="modal-backdrop hidden">
@@ -574,10 +590,25 @@
             </div>
 
             <div class="form-group">
-              <label class="inline-check">
-                <input type="checkbox" id="setup-shuffle-order" />
-                <span>Shuffle turn order randomly</span>
-              </label>
+              <label>🔄 Turn Rotation (Everyone once per round)</label>
+              <div class="segmented-row">
+                <button type="button" class="setup-order-btn active" data-order="random">🔀 Random Order</button>
+                <button type="button" class="setup-order-btn" data-order="sequential">📋 In Order</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="row-between">
+                <div style="flex:1;">
+                  <label for="setup-total-rounds">🔁 Rounds (0 = ∞)</label>
+                  <input type="number" id="setup-total-rounds" min="0" max="20" value="2" />
+                </div>
+                <div style="flex:1;">
+                  <label for="setup-class-min">🏫 Class (min)</label>
+                  <input type="number" id="setup-class-min" min="10" max="180" value="45" />
+                </div>
+              </div>
+              <div id="teacher-schedule-est" class="schedule-est-pill est-ok mt-8">⏱️ 45 min class</div>
             </div>
 
             <div class="form-group">

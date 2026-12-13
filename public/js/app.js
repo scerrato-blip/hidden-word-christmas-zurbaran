@@ -1,6 +1,7 @@
 import { VOCABULARY } from "../data/vocabulary.js";
 import { TOPICS, TOPIC_POOLS } from "../data/topics.js";
 import { calculateRoundScores } from "./scoring.js";
+import { buildTurnQueue, advanceTurnState, estimateClassSchedule } from "./turns.js";
 import { initSnowCanvas, triggerBurst } from "./fx.js";
 import {
   createSession,
@@ -101,6 +102,9 @@ const app = {
   boardDraftPlayers: [],
   boardDraftDirty: false,
   boardMode: "students",
+  boardTurnOrder: "random",
+  boardTotalRounds: 2,
+  boardClassMin: 45,
   boardSaidWord: false,
   lastBoardScoringKey: "",
   // Teacher mobile state
@@ -108,6 +112,7 @@ const app = {
   meaningVisible: false,
   flashMeaningVisible: false,
   setupMode: "students",
+  setupTurnOrder: "random",
   setupInitializedForPin: null,
   lastTeacherScoringKey: "",
 };
@@ -215,10 +220,78 @@ function enterBoardMode(pin, initialState = null, serverNow = Date.now()) {
   app.timerRaf = setInterval(updateBoardTimerDisplay, 250);
 }
 
+function updateBoardScheduleEstimate() {
+  const el = $("board-schedule-est");
+  if (!el) return;
+  const count = app.boardDraftPlayers.length;
+  const speakSec = Number($("board-setup-timer")?.value) || 60;
+  const classMin = Number($("board-setup-class-min")?.value) || 45;
+  const est = estimateClassSchedule({
+    playerCount: count,
+    totalRounds: app.boardTotalRounds,
+    timerDurationSec: speakSec,
+    classDurationMin: classMin,
+  });
+
+  if (count === 0) {
+    el.className = "schedule-est-pill est-ok";
+    el.textContent = `⏱️ Add players to estimate total time (${est.classDurationMin} min class)`;
+    return;
+  }
+
+  if (app.boardTotalRounds === 0) {
+    el.className = "schedule-est-pill est-ok";
+    el.textContent = `⏱️ Unlimited rounds · ~${est.estimatedMinutes} min per round (${count} turns/round · ${est.classDurationMin} min class)`;
+    return;
+  }
+
+  el.className = `schedule-est-pill ${est.fitsInClass ? "est-ok" : "est-over"}`;
+  el.textContent = est.fitsInClass
+    ? `✅ Fits in ${est.classDurationMin} min class: ~${est.estimatedMinutes} min (${est.totalTurns} turns across ${app.boardTotalRounds} rounds)`
+    : `⚠️ ~${est.estimatedMinutes} min (${est.totalTurns} turns) exceeds ${est.classDurationMin} min class — try ${est.suggestedRounds} round(s) or shorter timer`;
+}
+
+function updateTeacherScheduleEstimate() {
+  const el = $("teacher-schedule-est");
+  if (!el) return;
+  const rawNames = ($("setup-players-input")?.value || "")
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const totalRounds = Number($("setup-total-rounds")?.value ?? 2);
+  const classMin = Number($("setup-class-min")?.value) || 45;
+  const speakSec = Number($("setup-timer-input")?.value) || 60;
+
+  const est = estimateClassSchedule({
+    playerCount: rawNames.length,
+    totalRounds,
+    timerDurationSec: speakSec,
+    classDurationMin: classMin,
+  });
+
+  if (rawNames.length === 0) {
+    el.className = "schedule-est-pill est-ok mt-8";
+    el.textContent = `⏱️ ${est.classDurationMin} min class`;
+    return;
+  }
+
+  if (totalRounds === 0) {
+    el.className = "schedule-est-pill est-ok mt-8";
+    el.textContent = `⏱️ Unlimited · ~${est.estimatedMinutes} min/round (${est.classDurationMin} min class)`;
+    return;
+  }
+
+  el.className = `schedule-est-pill ${est.fitsInClass ? "est-ok" : "est-over"} mt-8`;
+  el.textContent = est.fitsInClass
+    ? `✅ ~${est.estimatedMinutes} min (${est.totalTurns} turns) — fits ${est.classDurationMin} min class`
+    : `⚠️ ~${est.estimatedMinutes} min exceeds ${est.classDurationMin} min (suggest ${est.suggestedRounds} round(s))`;
+}
+
 function renderBoardDraftChips() {
   const container = $("board-setup-chips");
   if (!app.boardDraftPlayers.length) {
     container.innerHTML = `<span class="empty-msg">No players added yet.</span>`;
+    updateBoardScheduleEstimate();
     return;
   }
   container.innerHTML = app.boardDraftPlayers
@@ -231,6 +304,7 @@ function renderBoardDraftChips() {
     `
     )
     .join("");
+  updateBoardScheduleEstimate();
 }
 
 function syncBoardDecisionUI() {
@@ -306,7 +380,17 @@ function renderBoard() {
 
   setMusicDuck(s.phase === "speaking");
 
-  $("board-round-badge").textContent = `Round ${s.roundNumber || 1}`;
+  const playersCount = (s.players || []).length;
+  const curRound = s.currentRound || 1;
+  const maxRounds = s.totalRounds ?? 2;
+  const posInRound = Math.min(playersCount || 1, (s.turnPosition || 0) + 1);
+  if (playersCount > 0 && s.phase !== "lobby") {
+    $("board-round-badge").textContent = maxRounds > 0
+      ? `Round ${curRound} / ${maxRounds} · Turn ${posInRound} / ${playersCount}`
+      : `Round ${curRound} · Turn ${posInRound} / ${playersCount}`;
+  } else {
+    $("board-round-badge").textContent = maxRounds > 0 ? `Rounds: ${maxRounds}` : "Rounds: ∞";
+  }
   const statusEl = $("board-teacher-status");
   if (s.teacherConnected) {
     statusEl.textContent = "✅ Teacher Connected";
@@ -348,9 +432,19 @@ function renderBoard() {
     if (!app.boardDraftDirty && Array.isArray(s.players)) {
       app.boardDraftPlayers = s.players.map((p) => ({ ...p }));
       app.boardMode = s.mode || "students";
+      app.boardTurnOrder = s.turnOrder || "random";
+      app.boardTotalRounds = s.totalRounds ?? 2;
+      app.boardClassMin = s.classDurationMin || 45;
       document.querySelectorAll(".board-seg-btn").forEach((b) => {
         b.classList.toggle("active", b.dataset.mode === app.boardMode);
       });
+      document.querySelectorAll(".board-order-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.order === app.boardTurnOrder);
+      });
+      document.querySelectorAll(".board-rounds-pill").forEach((b) => {
+        b.classList.toggle("active", Number(b.dataset.rounds) === app.boardTotalRounds);
+      });
+      $("board-setup-class-min").value = app.boardClassMin;
       $("btn-board-preset-teams").classList.toggle("hidden", app.boardMode !== "teams");
       $("board-add-player-input").placeholder =
         app.boardMode === "teams"
@@ -358,6 +452,7 @@ function renderBoard() {
           : "Type student name and press Enter…";
     }
     renderBoardDraftChips();
+    updateBoardTimerDisplay();
     return;
   }
 
@@ -387,6 +482,22 @@ function renderBoard() {
         `<option value="${idx}" ${idx === s.currentPlayerIndex ? "selected" : ""}>${escapeHtml(p.name)}</option>`
     )
     .join("");
+
+  const upNextEl = $("board-up-next");
+  if (players.length > 1 && Array.isArray(s.turnQueue) && s.turnQueue.length === players.length) {
+    upNextEl.classList.remove("hidden");
+    const pos = s.turnPosition || 0;
+    if (pos + 1 < s.turnQueue.length) {
+      const nextPlayer = players[s.turnQueue[pos + 1]];
+      upNextEl.textContent = `⏭️ Up Next: ${nextPlayer?.name || "—"}`;
+    } else if ((s.totalRounds ?? 2) > 0 && (s.currentRound || 1) >= (s.totalRounds ?? 2)) {
+      upNextEl.textContent = "🏁 Final Turn of Game!";
+    } else {
+      upNextEl.textContent = `🔄 Next: Round ${(s.currentRound || 1) + 1}`;
+    }
+  } else {
+    upNextEl.classList.add("hidden");
+  }
 
   if (!app.boardRouletteRunning && !triggeredRouletteNow) {
     if (s.currentTopic) {
@@ -476,6 +587,9 @@ function renderBoard() {
   }
 
   // Leaderboard sorted descending
+  const spokenSet = new Set(
+    Array.isArray(s.turnQueue) ? s.turnQueue.slice(0, s.turnPosition || 0) : []
+  );
   const sorted = players
     .map((p, idx) => ({ ...p, originalIndex: idx }))
     .sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -488,9 +602,12 @@ function renderBoard() {
       .map((p, rank) => {
         const medal = rank === 0 ? "🥇" : rank === 1 ? "🥈" : rank === 2 ? "🥉" : `${rank + 1}.`;
         const activeClass = p.originalIndex === s.currentPlayerIndex ? "lb-active" : "";
+        const spokenBadge = spokenSet.has(p.originalIndex)
+          ? `<span class="lb-spoken-check" title="Already spoke this round">✓</span>`
+          : "";
         return `
           <div class="lb-row ${activeClass}">
-            <span><span class="lb-rank">${medal}</span>${escapeHtml(p.name)}</span>
+            <span><span class="lb-rank">${medal}</span>${escapeHtml(p.name)}${spokenBadge}</span>
             <span class="lb-score">${p.score || 0} pts</span>
           </div>
         `;
@@ -504,6 +621,21 @@ function renderBoard() {
 function updateBoardTimerDisplay() {
   const s = app.state;
   if (!s) return;
+
+  // Class duration clock (default 45 min)
+  const classEl = $("board-class-timer");
+  if (classEl) {
+    if (s.classEndsAt && s.phase !== "lobby" && s.phase !== "podium") {
+      const serverNow = Date.now() + app.clockOffset;
+      const classRemSec = Math.max(0, Math.ceil((s.classEndsAt - serverNow) / 1000));
+      classEl.classList.remove("hidden");
+      classEl.textContent = `🏫 Class: ${formatTime(classRemSec)}`;
+      classEl.classList.toggle("low-time", classRemSec > 0 && classRemSec <= 300);
+    } else {
+      classEl.classList.add("hidden");
+    }
+  }
+
   const timerEl = $("board-timer");
   const ringEl = $("timer-ring-progress");
   const RING_CIRC = 339.292;
@@ -689,9 +821,17 @@ function hydrateSetupFormFromState() {
   });
   $("btn-preset-teams").classList.toggle("hidden", app.setupMode !== "teams");
 
+  app.setupTurnOrder = s.turnOrder || "random";
+  document.querySelectorAll(".setup-order-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.order === app.setupTurnOrder);
+  });
+
   if (s.players?.length > 0) {
     $("setup-players-input").value = s.players.map((p) => p.name).join(", ");
   }
+
+  $("setup-total-rounds").value = s.totalRounds ?? 2;
+  $("setup-class-min").value = s.classDurationMin || 45;
 
   const dur = s.timerDuration || 60;
   $("setup-timer-input").value = dur;
@@ -710,6 +850,7 @@ function hydrateSetupFormFromState() {
   });
 
   updateSetupPoolCounts();
+  updateTeacherScheduleEstimate();
 }
 
 function getFilteredVocab(levels) {
@@ -1038,16 +1179,26 @@ async function saveScoresAndNextTurn() {
   };
 
   const nextNotesLog = [...(s.notesLog || []), nextLogEntry];
-  const nextIndex = (s.currentPlayerIndex + 1) % updatedPlayers.length;
+  const adv = advanceTurnState({
+    playerCount: updatedPlayers.length,
+    turnQueue: s.turnQueue,
+    turnPosition: s.turnPosition,
+    currentRound: s.currentRound || 1,
+    totalRounds: s.totalRounds ?? 2,
+    turnOrder: s.turnOrder || "random",
+  });
 
   $("teacher-round-notes").value = "";
   app.teacherMarkedSaid = false;
   app.lastTeacherScoringKey = "";
 
   await applyTeacherPatch({
-    phase: "ready",
+    phase: adv.finishedAllRounds ? "podium" : "ready",
     players: updatedPlayers,
-    currentPlayerIndex: nextIndex,
+    turnQueue: adv.turnQueue,
+    turnPosition: adv.turnPosition,
+    currentRound: adv.currentRound,
+    currentPlayerIndex: adv.currentPlayerIndex,
     roundNumber: (s.roundNumber || 1) + 1,
     wordRevealed: true,
     wordDetected: false,
@@ -1247,6 +1398,27 @@ function bindEvents() {
     renderBoardDraftChips();
   });
 
+  document.querySelectorAll(".board-order-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      app.boardTurnOrder = btn.dataset.order;
+      app.boardDraftDirty = true;
+      document.querySelectorAll(".board-order-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+
+  document.querySelectorAll(".board-rounds-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      app.boardTotalRounds = Number(pill.dataset.rounds);
+      app.boardDraftDirty = true;
+      document.querySelectorAll(".board-rounds-pill").forEach((p) => {
+        p.classList.toggle("active", p === pill);
+      });
+      updateBoardScheduleEstimate();
+    });
+  });
+
   document.querySelectorAll(".board-time-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
       const sec = Number(pill.dataset.sec);
@@ -1254,7 +1426,15 @@ function bindEvents() {
       document.querySelectorAll(".board-time-pill").forEach((p) => {
         p.classList.toggle("active", p === pill);
       });
+      updateBoardScheduleEstimate();
     });
+  });
+
+  $("board-setup-timer").addEventListener("input", updateBoardScheduleEstimate);
+  $("board-setup-class-min").addEventListener("input", () => {
+    app.boardClassMin = Math.max(10, Math.min(180, Number($("board-setup-class-min").value) || 45));
+    app.boardDraftDirty = true;
+    updateBoardScheduleEstimate();
   });
 
   $("btn-board-start-game").addEventListener("click", async () => {
@@ -1271,16 +1451,17 @@ function bindEvents() {
       errEl.classList.remove("hidden");
       return;
     }
-    let players = [...app.boardDraftPlayers];
-    if ($("board-setup-shuffle").checked) {
-      players = shuffleArray(players);
-    }
+    const players = [...app.boardDraftPlayers];
     const timerDuration = Math.max(15, Math.min(300, Number($("board-setup-timer").value) || 60));
+    const classDurationMin = Math.max(10, Math.min(180, Number($("board-setup-class-min").value) || 45));
     try {
       app.boardDraftDirty = false;
       await runBoardAction("setup", {
         players,
         mode: app.boardMode,
+        turnOrder: app.boardTurnOrder,
+        totalRounds: app.boardTotalRounds,
+        classDurationMin,
         timerDuration,
       });
     } catch (err) {
@@ -1407,7 +1588,22 @@ function bindEvents() {
 
   $("btn-preset-teams").addEventListener("click", () => {
     $("setup-players-input").value = "Reindeer, Elves, Snowmen, Santas";
+    updateTeacherScheduleEstimate();
   });
+
+  document.querySelectorAll(".setup-order-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      app.setupTurnOrder = btn.dataset.order;
+      document.querySelectorAll(".setup-order-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+
+  $("setup-players-input").addEventListener("input", updateTeacherScheduleEstimate);
+  $("setup-total-rounds").addEventListener("input", updateTeacherScheduleEstimate);
+  $("setup-class-min").addEventListener("input", updateTeacherScheduleEstimate);
+  $("setup-timer-input").addEventListener("input", updateTeacherScheduleEstimate);
 
   document.querySelectorAll(".time-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
@@ -1416,6 +1612,7 @@ function bindEvents() {
       document.querySelectorAll(".time-pill").forEach((p) => {
         p.classList.toggle("active", p === pill);
       });
+      updateTeacherScheduleEstimate();
     });
   });
 
@@ -1446,16 +1643,15 @@ function bindEvents() {
     }
 
     const existingScores = new Map((app.state?.players || []).map((p) => [p.name, p.score || 0]));
-    let names = rawNames;
-    if ($("setup-shuffle-order").checked) {
-      names = shuffleArray(names);
-    }
-    const players = names.map((name) => ({
+    const players = rawNames.map((name) => ({
       name,
       score: existingScores.get(name) || 0,
     }));
 
     const timerDuration = Math.max(15, Math.min(300, Number($("setup-timer-input").value) || 60));
+    const totalRounds = Math.max(0, Math.min(20, Math.floor(Number($("setup-total-rounds").value ?? 2))));
+    const classDurationMin = Math.max(10, Math.min(180, Math.floor(Number($("setup-class-min").value) || 45)));
+    const turnQueue = buildTurnQueue(players.length, app.setupTurnOrder);
 
     const nextPhase = app.state?.phase === "lobby" || app.state?.phase === "podium"
       ? "ready"
@@ -1464,7 +1660,14 @@ function bindEvents() {
     await applyTeacherPatch({
       mode: app.setupMode,
       players,
-      currentPlayerIndex: Math.min(app.state?.currentPlayerIndex || 0, players.length - 1),
+      turnOrder: app.setupTurnOrder,
+      turnQueue,
+      turnPosition: 0,
+      currentRound: 1,
+      totalRounds,
+      classDurationMin,
+      classEndsAt: Date.now() + app.clockOffset + classDurationMin * 60 * 1000,
+      currentPlayerIndex: turnQueue[0] ?? 0,
       timerDuration,
       vocabLevels,
       topicPools,

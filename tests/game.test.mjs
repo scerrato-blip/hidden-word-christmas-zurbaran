@@ -4,6 +4,7 @@ import { VOCABULARY } from "../public/data/vocabulary.js";
 import { TOPICS, TOPIC_POOLS } from "../public/data/topics.js";
 import { matchHiddenWord } from "../public/js/matcher.js";
 import { calculateRoundScores } from "../public/js/scoring.js";
+import { buildTurnQueue, advanceTurnState, estimateClassSchedule } from "../public/js/turns.js";
 import { handleSessionRequest, sanitizeForBoard } from "../netlify/functions/session-core.mjs";
 
 function makeMemoryStore() {
@@ -306,4 +307,110 @@ test("session-core board-action handles lobby setup, server-side roll without le
   assert.equal(scoreJson.state.roundNumber, 2);
   assert.equal(scoreJson.state.currentPlayerIndex, 1);
   assert.deepEqual(scoreJson.state.players.map((p) => p.score), [-2, 0, 0]);
+});
+
+test("turns ensures everyone speaks once per round, avoids back-to-back across rounds, and estimates 45-min class", () => {
+  for (let run = 0; run < 20; run++) {
+    const q = buildTurnQueue(5, "random", 2);
+    assert.equal(q.length, 5);
+    assert.deepEqual([...q].sort((a, b) => a - b), [0, 1, 2, 3, 4]);
+    assert.notEqual(q[0], 2);
+  }
+
+  let state = {
+    playerCount: 3,
+    turnQueue: [0, 1, 2],
+    turnPosition: 0,
+    currentRound: 1,
+    totalRounds: 2,
+    turnOrder: "random",
+  };
+  state = { ...state, ...advanceTurnState(state) };
+  assert.equal(state.finishedAllRounds, false);
+  assert.equal(state.currentRound, 1);
+  assert.equal(state.currentPlayerIndex, 1);
+
+  state = { ...state, ...advanceTurnState(state) };
+  assert.equal(state.currentRound, 1);
+  assert.equal(state.currentPlayerIndex, 2);
+
+  // End of Round 1 -> Round 2 starts without repeating index 2 first
+  state = { ...state, ...advanceTurnState(state) };
+  assert.equal(state.finishedAllRounds, false);
+  assert.equal(state.currentRound, 2);
+  assert.equal(state.turnPosition, 0);
+  assert.notEqual(state.currentPlayerIndex, 2);
+
+  state = { ...state, ...advanceTurnState(state) };
+  state = { ...state, ...advanceTurnState(state) };
+  state = { ...state, ...advanceTurnState(state) };
+  assert.equal(state.finishedAllRounds, true);
+
+  const est = estimateClassSchedule({ playerCount: 8, totalRounds: 2, timerDurationSec: 60, classDurationMin: 45 });
+  assert.equal(est.totalTurns, 16);
+  assert.equal(est.estimatedMinutes, 28);
+  assert.equal(est.fitsInClass, true);
+  assert.equal(est.classDurationMin, 45);
+});
+
+test("session-core random rotation visits every player once and ends on podium after totalRounds", async () => {
+  const store = makeMemoryStore();
+  const expectedPassword = "zurbaran2026";
+
+  const createRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create" }),
+    }),
+    { store, expectedPassword }
+  );
+  const { pin } = await createRes.json();
+
+  const setupRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "board-action",
+        pin,
+        boardAction: "setup",
+        players: ["Ana", "Luis", "Martha"],
+        turnOrder: "random",
+        totalRounds: 1,
+        classDurationMin: 45,
+      }),
+    }),
+    { store, expectedPassword }
+  );
+  const setupJson = await setupRes.json();
+  assert.equal(setupJson.state.turnOrder, "random");
+  assert.equal(setupJson.state.totalRounds, 1);
+  assert.equal(setupJson.state.classDurationMin, 45);
+  assert.ok(setupJson.state.classEndsAt > Date.now() + 40 * 60 * 1000);
+
+  const seenSpeakers = [];
+  let lastState = setupJson.state;
+  for (let i = 0; i < 3; i++) {
+    seenSpeakers.push(lastState.currentPlayerIndex);
+    const res = await handleSessionRequest(
+      new Request("http://localhost/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "board-action",
+          pin,
+          boardAction: "submit-scores",
+          saidWord: true,
+          guesserIndices: [],
+        }),
+      }),
+      { store, expectedPassword }
+    );
+    const json = await res.json();
+    lastState = json.state;
+  }
+
+  assert.deepEqual([...seenSpeakers].sort((a, b) => a - b), [0, 1, 2]);
+  assert.equal(lastState.phase, "podium");
 });
