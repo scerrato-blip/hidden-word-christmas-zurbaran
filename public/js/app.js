@@ -352,6 +352,10 @@ function renderBoard() {
         b.classList.toggle("active", b.dataset.mode === app.boardMode);
       });
       $("btn-board-preset-teams").classList.toggle("hidden", app.boardMode !== "teams");
+      $("board-add-player-input").placeholder =
+        app.boardMode === "teams"
+          ? "Type team name (or tap Christmas Teams) and press Enter…"
+          : "Type student name and press Enter…";
     }
     renderBoardDraftChips();
     return;
@@ -1192,10 +1196,15 @@ function bindEvents() {
   document.querySelectorAll(".board-seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       app.boardMode = btn.dataset.mode;
+      app.boardDraftDirty = true;
       document.querySelectorAll(".board-seg-btn").forEach((b) => {
         b.classList.toggle("active", b === btn);
       });
       $("btn-board-preset-teams").classList.toggle("hidden", app.boardMode !== "teams");
+      $("board-add-player-input").placeholder =
+        app.boardMode === "teams"
+          ? "Type team name (or tap Christmas Teams) and press Enter…"
+          : "Type student name and press Enter…";
       renderBoardDraftChips();
     });
   });
