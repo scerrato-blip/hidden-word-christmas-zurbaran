@@ -53,6 +53,42 @@
           <p class="hint-text">Tip: Scan the QR code on the Whiteboard to connect instantly.</p>
         </div>
       </div>
+
+      <!-- How to Play Instructions on Landing -->
+      <div class="festive-card rules-card">
+        <div class="rules-header">
+          <div class="edition-pill">📜 HOW TO PLAY</div>
+          <h3>Christmas Hidden Word — Quick Rules</h3>
+        </div>
+        <div class="rules-steps-grid">
+          <div class="rule-step">
+            <span class="rule-num">1</span>
+            <strong>🎲 Roll the Dice</strong>
+            <p>A random Topic appears on the whiteboard while a secret 1º/2º BACH word goes to the teacher's phone.</p>
+          </div>
+          <div class="rule-step">
+            <span class="rule-num">2</span>
+            <strong>🤫 See Your Secret Word</strong>
+            <p>Only the current speaker checks the hidden word on the teacher's mobile screen.</p>
+          </div>
+          <div class="rule-step">
+            <span class="rule-num">3</span>
+            <strong>🎙️ Speak Naturally</strong>
+            <p>Talk about the topic before time runs out and slip the hidden word naturally into your speech!</p>
+          </div>
+          <div class="rule-step">
+            <span class="rule-num">4</span>
+            <strong>🕵️ Guess &amp; Score</strong>
+            <p>Classmates listen to spot the secret word. The teacher confirms and awards points.</p>
+          </div>
+        </div>
+        <div class="scoring-pills-grid">
+          <div class="score-rule-pill sr-miss">❌ Word not said: <strong>Speaker -2 pts</strong></div>
+          <div class="score-rule-pill sr-hidden">🎅 Nobody guesses it: <strong>Speaker +5 pts</strong></div>
+          <div class="score-rule-pill sr-perfect">🎄 Everyone guesses it: <strong>+2 pts ALL</strong></div>
+          <div class="score-rule-pill sr-partial">⭐ Some guess it: <strong>+1 pt per guesser</strong></div>
+        </div>
+      </div>
     </section>
 
     <!-- ==================== 2. CLASSROOM WHITEBOARD ==================== -->
@@ -67,6 +103,7 @@
         <div class="topbar-actions">
           <button id="btn-board-edit-players" class="btn-icon hidden" title="Edit Players">⚙️ Players</button>
           <button id="btn-board-podium" class="btn-icon hidden" title="Show Final Podium">🏆 Podium</button>
+          <button id="btn-board-show-rules" class="btn-icon" title="How to Play &amp; Scoring Rules">❓ Rules</button>
           <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to connect Teacher Mobile">📲 QR</button>
           <button id="btn-board-music" class="btn-icon" title="Toggle Christmas Background Music">🎵 Music: OFF</button>
           <button id="btn-board-mute" class="btn-icon" title="Toggle Sound Effects">🔊 SFX</button>
@@ -133,6 +170,42 @@
               <span class="qr-caption">📱 Teacher: Scan for Secret Word</span>
             </div>
             <div id="board-join-url" class="url-preview"></div>
+          </div>
+        </div>
+
+        <!-- Lobby Instructions Banner -->
+        <div class="lobby-rules-banner">
+          <div class="rules-header-inline">
+            <strong>📜 How to Play:</strong>
+            <span>Each turn, speak on the random topic and hide your secret 1º/2º BACH word naturally while classmates try to spot it!</span>
+          </div>
+          <div class="rules-steps-grid">
+            <div class="rule-step">
+              <span class="rule-num">1</span>
+              <strong>🎲 Roll Dice</strong>
+              <p>Topic on board · Secret word on teacher's phone.</p>
+            </div>
+            <div class="rule-step">
+              <span class="rule-num">2</span>
+              <strong>🤫 Peek Secret</strong>
+              <p>Only the speaker sees the hidden word.</p>
+            </div>
+            <div class="rule-step">
+              <span class="rule-num">3</span>
+              <strong>⏱️ Speak</strong>
+              <p>Use the word naturally before 00:00!</p>
+            </div>
+            <div class="rule-step">
+              <span class="rule-num">4</span>
+              <strong>🕵️ Guess</strong>
+              <p>Classmates guess &amp; teacher awards points.</p>
+            </div>
+          </div>
+          <div class="scoring-pills-grid">
+            <div class="score-rule-pill sr-miss">❌ Not said: <strong>Speaker -2 pts</strong></div>
+            <div class="score-rule-pill sr-hidden">🎅 Nobody guesses: <strong>Speaker +5 pts</strong></div>
+            <div class="score-rule-pill sr-perfect">🎄 Everyone guesses: <strong>+2 pts ALL</strong></div>
+            <div class="score-rule-pill sr-partial">⭐ Some guess: <strong>+1 pt per guesser</strong></div>
           </div>
         </div>
       </div>
@@ -261,6 +334,43 @@
           <div id="modal-qr-container" class="qr-box"></div>
           <div id="modal-join-url" class="url-preview"></div>
           <button id="btn-close-qr-modal" class="btn btn-gold">Close</button>
+        </div>
+      </div>
+
+      <!-- Rules Modal -->
+      <div id="board-rules-modal" class="modal-backdrop hidden">
+        <div class="festive-card modal-card modal-card-wide">
+          <div class="edition-pill">📜 HOW TO PLAY</div>
+          <h3>Hidden Word — Rules &amp; Scoring</h3>
+          <div class="rules-steps-grid">
+            <div class="rule-step">
+              <span class="rule-num">1</span>
+              <strong>🎲 Roll Dice</strong>
+              <p>Random Topic on board · Secret word on teacher's phone.</p>
+            </div>
+            <div class="rule-step">
+              <span class="rule-num">2</span>
+              <strong>🤫 Peek Secret</strong>
+              <p>Only the speaker checks the hidden word.</p>
+            </div>
+            <div class="rule-step">
+              <span class="rule-num">3</span>
+              <strong>⏱️ Speak</strong>
+              <p>Include the word naturally before time runs out.</p>
+            </div>
+            <div class="rule-step">
+              <span class="rule-num">4</span>
+              <strong>🕵️ Guess</strong>
+              <p>Classmates guess the word and earn points.</p>
+            </div>
+          </div>
+          <div class="scoring-pills-grid">
+            <div class="score-rule-pill sr-miss">❌ Word not said: <strong>Speaker -2 pts</strong></div>
+            <div class="score-rule-pill sr-hidden">🎅 Nobody guesses: <strong>Speaker +5 pts</strong></div>
+            <div class="score-rule-pill sr-perfect">🎄 Everyone guesses: <strong>+2 pts ALL</strong></div>
+            <div class="score-rule-pill sr-partial">⭐ Some guess: <strong>+1 pt per guesser</strong></div>
+          </div>
+          <button id="btn-close-rules-modal" class="btn btn-gold">Got it!</button>
         </div>
       </div>
     </section>

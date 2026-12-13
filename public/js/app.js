@@ -1167,11 +1167,24 @@ function bindEvents() {
     }
   });
 
+  $("btn-board-show-rules").addEventListener("click", () => {
+    $("board-rules-modal").classList.remove("hidden");
+  });
+  $("btn-close-rules-modal").addEventListener("click", () => {
+    $("board-rules-modal").classList.add("hidden");
+  });
+  $("board-rules-modal").addEventListener("click", (e) => {
+    if (e.target === $("board-rules-modal")) $("board-rules-modal").classList.add("hidden");
+  });
+
   $("btn-board-show-qr").addEventListener("click", () => {
     $("board-qr-modal").classList.remove("hidden");
   });
   $("btn-close-qr-modal").addEventListener("click", () => {
     $("board-qr-modal").classList.add("hidden");
+  });
+  $("board-qr-modal").addEventListener("click", (e) => {
+    if (e.target === $("board-qr-modal")) $("board-qr-modal").classList.add("hidden");
   });
   $("btn-board-home").addEventListener("click", resetAppToLanding);
 

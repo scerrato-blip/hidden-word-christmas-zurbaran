@@ -105,6 +105,16 @@ h1, h2, h3, h4 {
   margin-bottom: 10px;
 }
 
+button,
+input,
+select,
+textarea,
+label,
+.christmas-dice {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Buttons */
 .btn {
   display: inline-flex;
@@ -113,7 +123,8 @@ h1, h2, h3, h4 {
   gap: 8px;
   border: none;
   border-radius: 12px;
-  padding: 11px 18px;
+  padding: 12px 18px;
+  min-height: 48px;
   font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
@@ -162,8 +173,10 @@ h1, h2, h3, h4 {
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: var(--cream);
   border-radius: 10px;
-  padding: 7px 12px;
-  font-size: 0.95rem;
+  padding: 9px 14px;
+  min-height: 44px;
+  min-width: 44px;
+  font-size: 0.96rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -1479,5 +1492,199 @@ input:focus, textarea:focus, select:focus {
   font-weight: 700;
   color: var(--gold-bright);
   letter-spacing: 0.02em;
+}
+
+/* How to Play & Scoring Rules */
+.rules-card {
+  max-width: 1060px;
+  margin: 20px auto 0;
+}
+
+.rules-header {
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.rules-header h3 {
+  color: var(--gold-bright);
+  font-size: 1.4rem;
+}
+
+.rules-header-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.98rem;
+  color: var(--muted);
+}
+
+.rules-header-inline strong {
+  color: var(--gold-bright);
+  font-size: 1.05rem;
+}
+
+.lobby-rules-banner {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(245, 196, 81, 0.28);
+}
+
+.rules-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.rule-step {
+  position: relative;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(245, 196, 81, 0.28);
+  border-radius: 14px;
+  padding: 12px 12px 12px 14px;
+  text-align: left;
+}
+
+.rule-step strong {
+  display: block;
+  color: var(--gold-bright);
+  font-size: 0.96rem;
+  margin-bottom: 4px;
+}
+
+.rule-step p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.38;
+  color: var(--muted);
+}
+
+.rule-num {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(245, 196, 81, 0.22);
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scoring-pills-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.score-rule-pill {
+  padding: 9px 11px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.sr-miss { border-color: rgba(255, 107, 107, 0.5); color: #fecaca; }
+.sr-hidden { border-color: rgba(245, 196, 81, 0.55); color: var(--gold-bright); }
+.sr-perfect { border-color: rgba(52, 211, 153, 0.55); color: #a7f3d0; }
+.sr-partial { border-color: rgba(96, 165, 250, 0.5); color: #bfdbfe; }
+
+.modal-card-wide {
+  max-width: 820px;
+}
+
+@media (max-width: 900px) {
+  .rules-steps-grid,
+  .scoring-pills-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 540px) {
+  .rules-steps-grid,
+  .scoring-pills-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Junta de Extremadura 16:9 Interactive Touchscreen Ergonomics */
+.board-seg-btn {
+  min-height: 46px;
+}
+
+.board-time-pill {
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+.chip-remove {
+  width: 28px;
+  height: 28px;
+  font-size: 0.95rem;
+}
+
+.guesser-chk-label {
+  min-height: 48px;
+  padding: 11px 14px;
+  font-size: 1.02rem;
+}
+
+.guesser-chk-label input {
+  width: 22px;
+  height: 22px;
+}
+
+.decision-btn {
+  min-height: 54px;
+  font-size: 1.04rem;
+}
+
+@media (min-width: 1024px) {
+  .app-shell {
+    max-width: 1560px;
+    width: 98vw;
+    padding: 14px 20px 60px;
+  }
+
+  .board-lobby {
+    padding: 24px 28px;
+    gap: 22px;
+  }
+
+  .board-active {
+    grid-template-columns: 1.65fr 0.75fr;
+    gap: 20px;
+  }
+
+  .board-leaderboard {
+    max-height: calc(100vh - 135px);
+    overflow-y: auto;
+  }
+
+  .board-topic-title {
+    font-size: clamp(1.7rem, 2.5vw, 2.5rem);
+  }
+
+  .speaker-name {
+    font-size: clamp(2.2rem, 3.6vw, 3.2rem);
+  }
+
+  .revealed-word {
+    font-size: clamp(2.2rem, 3.5vw, 3.2rem);
+  }
+
+  .lb-row {
+    font-size: 1.12rem;
+    padding: 12px 14px;
+  }
 }
 
