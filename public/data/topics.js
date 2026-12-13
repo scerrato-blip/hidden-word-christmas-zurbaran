@@ -1,0 +1,141 @@
+export const TOPIC_POOLS = {
+  christmas: {
+    id: "christmas",
+    label: "Christmas Edition",
+    badge: "🎄 Christmas Edition",
+  },
+  pau: {
+    id: "pau",
+    label: "PAU 2026–2027",
+    badge: "🎓 PAU 2026–27",
+  },
+  bach2: {
+    id: "bach2",
+    label: "2º BACH Units 1–3",
+    badge: "📘 2º BACH",
+  },
+  classic: {
+    id: "classic",
+    label: "Classic Topics",
+    badge: "⭐ Classic",
+  },
+};
+
+const RAW_TOPICS = [
+  // 1. Christmas Edition (18)
+  ["christmas", "Christmas", "Christmas traditions around the world"],
+  ["christmas", "Christmas", "Holiday shopping and consumerism"],
+  ["christmas", "Christmas", "Family gatherings at Christmas"],
+  ["christmas", "Christmas", "New Year's resolutions"],
+  ["christmas", "Christmas", "Winter holidays and travel"],
+  ["christmas", "Christmas", "Charity and volunteering at Christmas"],
+  ["christmas", "Christmas", "Secret Santa and gift-giving"],
+  ["christmas", "Christmas", "Christmas films and music"],
+  ["christmas", "Christmas", "Traditional Christmas food and feasts"],
+  ["christmas", "Christmas", "Spending Christmas abroad vs. at home"],
+  ["christmas", "Christmas", "The environmental impact of Christmas"],
+  ["christmas", "Christmas", "Christmas decorations and city lights"],
+  ["christmas", "Christmas", "Black Friday and holiday sales"],
+  ["christmas", "Christmas", "Digital greetings and technology at Christmas"],
+  ["christmas", "Christmas", "Working during the Christmas holidays"],
+  ["christmas", "Christmas", "Childhood memories of Christmas"],
+  ["christmas", "Christmas", "Loneliness and mental health during the holidays"],
+  ["christmas", "Christmas", "Sustainable and handmade Christmas gifts"],
+
+  // 2. PAU 2026-2027 Topics (from topics PAU updated.pdf & 2026_27_Ingles_EjemplosTemasRedaccion.pdf)
+  ["pau", "Family & Social Relations", "Family and friends"],
+  ["pau", "Family & Social Relations", "Couples"],
+  ["pau", "Family & Social Relations", "Marriage and divorce"],
+  ["pau", "Family & Social Relations", "Domestic violence and sexism"],
+  ["pau", "Family & Social Relations", "Mobbing and bullying"],
+  ["pau", "Family & Social Relations", "Immigration and racism"],
+
+  ["pau", "Healthy Lifestyles & Fitness", "Sports"],
+  ["pau", "Healthy Lifestyles & Fitness", "Diet"],
+  ["pau", "Healthy Lifestyles & Fitness", "Drugs and addictions"],
+  ["pau", "Healthy Lifestyles & Fitness", "Mindfulness"],
+  ["pau", "Healthy Lifestyles & Fitness", "Homeopathy and alternative therapies"],
+  ["pau", "Healthy Lifestyles & Fitness", "The social component of disease (e.g., COVID-19)"],
+
+  ["pau", "Technology", "Mobile phones"],
+  ["pau", "Technology", "Computers"],
+  ["pau", "Technology", "The Internet and social networks"],
+  ["pau", "Technology", "On-line shopping"],
+  ["pau", "Technology", "People on the net: celebrities, influencers, youtubers..."],
+  ["pau", "Technology", "Artificial Intelligence"],
+  ["pau", "Technology", "Space travel and exploration"],
+
+  ["pau", "Education", "School subjects"],
+  ["pau", "Education", "Discipline"],
+  ["pau", "Education", "Educational centres and systems"],
+  ["pau", "Education", "Uniforms"],
+  ["pau", "Education", "Technology in education"],
+
+  ["pau", "Work", "University / third-level education and jobs"],
+  ["pau", "Work", "Career choices"],
+  ["pau", "Work", "Social esteem of different types of jobs"],
+  ["pau", "Work", "Unemployment"],
+  ["pau", "Work", "Low-paid jobs"],
+  ["pau", "Work", "Discrimination in the work market"],
+  ["pau", "Work", "Reconciling family and professional life"],
+
+  ["pau", "Rest & Recreation", "Hobbies and pastimes"],
+  ["pau", "Rest & Recreation", "Television, cinema, and performing arts"],
+  ["pau", "Rest & Recreation", "Music"],
+  ["pau", "Rest & Recreation", "Travelling"],
+  ["pau", "Rest & Recreation", "Video games"],
+  ["pau", "Rest & Recreation", "Social media"],
+
+  ["pau", "The Natural Environment", "Wildlife preservation"],
+  ["pau", "The Natural Environment", "Recycling and sustainability"],
+  ["pau", "The Natural Environment", "Biodiversity"],
+  ["pau", "The Natural Environment", "Climate change"],
+  ["pau", "The Natural Environment", "Natural disasters"],
+
+  ["pau", "History, Society & Culture", "History of the British Isles"],
+  ["pau", "History, Society & Culture", "History of the United States"],
+  ["pau", "History, Society & Culture", "History of other English-speaking countries"],
+  ["pau", "History, Society & Culture", "Newspapers"],
+  ["pau", "History, Society & Culture", "The English language around the world"],
+  ["pau", "History, Society & Culture", "Celebrities (actors, athletes, artists)"],
+
+  ["pau", "Current Affairs", "Gender identity"],
+  ["pau", "Current Affairs", "Cryptocurrency"],
+  ["pau", "Current Affairs", "Sporting events"],
+  ["pau", "Current Affairs", "International conflicts"],
+
+  // 3. 2º BACH Units 1-3 (Burlington Outlook 2)
+  ["bach2", "Unit 1 · Culture Gap", "Culture gap and culture shock"],
+  ["bach2", "Unit 1 · Culture Gap", "Cultural heritage and family roots"],
+  ["bach2", "Unit 1 · Culture Gap", "Manners and etiquette across cultures"],
+  ["bach2", "Unit 1 · Culture Gap", "Overcoming language barriers and stereotypes"],
+  ["bach2", "Unit 2 · Staying Safe", "Staying safe online and cybersecurity"],
+  ["bach2", "Unit 2 · Staying Safe", "Everyday risks and personal safety"],
+  ["bach2", "Unit 2 · Staying Safe", "Handling emergencies and danger"],
+  ["bach2", "Unit 2 · Staying Safe", "Risk-taking vs. caution"],
+  ["bach2", "Unit 3 · Move It!", "Competitive sports and fair play"],
+  ["bach2", "Unit 3 · Move It!", "Extreme sports and adventure"],
+  ["bach2", "Unit 3 · Move It!", "Fitness and active lifestyles"],
+  ["bach2", "Unit 3 · Move It!", "Teamwork vs. individual sports"],
+
+  // 4. Classic Hidden Word Topics (12)
+  ["classic", "Classic", "Travel"],
+  ["classic", "Classic", "Social Media"],
+  ["classic", "Classic", "Environment"],
+  ["classic", "Classic", "Advertising"],
+  ["classic", "Classic", "Family"],
+  ["classic", "Classic", "Health"],
+  ["classic", "Classic", "Future"],
+  ["classic", "Classic", "Money"],
+  ["classic", "Classic", "Education"],
+  ["classic", "Classic", "Food"],
+  ["classic", "Classic", "Sports"],
+  ["classic", "Classic", "Films"],
+];
+
+export const TOPICS = RAW_TOPICS.map(([pool, category, title], idx) => ({
+  id: `t${String(idx + 1).padStart(3, "0")}`,
+  pool,
+  category,
+  title,
+}));

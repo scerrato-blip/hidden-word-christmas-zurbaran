@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hidden Word — Christmas Edition · 2º Bachillerato</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Subtle animated snowfall -->
+  <div class="snowflakes" aria-hidden="true">
+    <span>❄</span><span>❅</span><span>❆</span><span>❄</span><span>❅</span>
+    <span>❆</span><span>❄</span><span>❅</span><span>❆</span><span>❄</span>
+  </div>
+
+  <!-- Festive top fairy-lights bar -->
+  <div class="fairy-lights" aria-hidden="true">
+    <span class="bulb b-red"></span><span class="bulb b-gold"></span><span class="bulb b-green"></span>
+    <span class="bulb b-blue"></span><span class="bulb b-red"></span><span class="bulb b-gold"></span>
+    <span class="bulb b-green"></span><span class="bulb b-blue"></span><span class="bulb b-red"></span>
+    <span class="bulb b-gold"></span><span class="bulb b-green"></span><span class="bulb b-blue"></span>
+  </div>
+
+  <main class="app-shell">
+    <!-- ==================== 1. LANDING SCREEN ==================== -->
+    <section id="landing-screen" class="screen">
+      <div class="hero-header">
+        <div class="edition-pill">🎄 IES ZURBARÁN · 2º BACHILLERATO</div>
+        <h1>Hidden Word</h1>
+        <p class="subtitle">Christmas Edition — Speaking, Vocabulary &amp; PAU Fluency</p>
+      </div>
+
+      <div class="landing-grid">
+        <div class="festive-card landing-card">
+          <div class="card-icon">🖥️</div>
+          <h2>Classroom Whiteboard</h2>
+          <p>Project on the digital board. Generates a Game PIN &amp; QR code with no password required.</p>
+          <button id="btn-launch-board" class="btn btn-gold btn-lg">
+            🎄 Launch New Game
+          </button>
+          <div class="divider-text">or join an existing board</div>
+          <div class="inline-pin-row">
+            <input type="text" id="join-board-pin" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" />
+            <button id="btn-join-board" class="btn btn-outline">Watch Board</button>
+          </div>
+          <p id="landing-board-error" class="error-text hidden"></p>
+        </div>
+
+        <div class="festive-card landing-card">
+          <div class="card-icon">📱</div>
+          <h2>Teacher Mobile Remote</h2>
+          <p>Password-protected remote control: secret word, live microphone detection, notes &amp; scoring.</p>
+          <button id="btn-open-teacher-login" class="btn btn-crimson btn-lg">
+            🔐 Teacher Login
+          </button>
+          <p class="hint-text">Tip: You can also scan the QR code directly from the Whiteboard.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. CLASSROOM WHITEBOARD ==================== -->
+    <section id="board-screen" class="screen hidden">
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="brand-mini">🎄 Hidden Word</span>
+          <span class="pin-badge">PIN: <strong id="board-pin-top">----</strong></span>
+          <span id="board-round-badge" class="round-badge">Round 1</span>
+          <span id="board-teacher-status" class="status-pill status-wait">Waiting for Teacher…</span>
+        </div>
+        <div class="topbar-actions">
+          <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to reconnect Teacher Mobile">📲 QR</button>
+          <button id="btn-board-mute" class="btn-icon" title="Toggle Sound">🔊</button>
+          <button id="btn-board-fullscreen" class="btn-icon" title="Toggle Fullscreen">⛶</button>
+          <button id="btn-board-home" class="btn-icon" title="Exit to Home">🏠</button>
+        </div>
+      </header>
+
+      <!-- Whiteboard Lobby (PIN + QR) -->
+      <div id="board-lobby" class="board-lobby festive-card">
+        <div class="lobby-left">
+          <div class="edition-pill">🎅 KAHOOT-STYLE CLASSROOM SYNC</div>
+          <h2>Join with Teacher Mobile</h2>
+          <p class="lobby-instr">Scan the QR code with your phone or open this link in mobile mode and enter the Game PIN:</p>
+          <div class="giant-pin-box">
+            <span class="pin-label">GAME PIN</span>
+            <div id="board-giant-pin" class="giant-pin">----</div>
+          </div>
+          <div id="board-join-url" class="url-preview"></div>
+          <div id="board-lobby-players" class="lobby-players-preview hidden"></div>
+        </div>
+        <div class="lobby-right">
+          <div class="qr-frame">
+            <div id="board-qr-container" class="qr-box"></div>
+            <span class="qr-caption">📱 Scan to Control Game</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Whiteboard Active Game -->
+      <div id="board-active" class="board-active hidden">
+        <div class="board-main-col">
+          <!-- Speaker Spotlight -->
+          <div class="speaker-banner festive-card">
+            <span class="speaker-tag" id="board-mode-tag">🎤 CURRENT SPEAKER</span>
+            <div class="speaker-name" id="board-speaker-name">Waiting…</div>
+          </div>
+
+          <!-- Dice + Topic + Timer Stage -->
+          <div class="stage-grid">
+            <div class="festive-card stage-card topic-stage">
+              <div id="board-dice" class="christmas-dice" aria-hidden="true">🎲</div>
+              <div id="board-topic-area">
+                <div class="waiting-prompt">Waiting for Teacher to roll the Christmas dice…</div>
+              </div>
+            </div>
+
+            <div class="festive-card stage-card timer-stage">
+              <span class="timer-label">⏱️ TIME REMAINING</span>
+              <div id="board-timer" class="giant-timer">01:00</div>
+              <div id="board-phase-pill" class="phase-pill">GET READY</div>
+            </div>
+          </div>
+
+          <!-- Mystery / Revealed Word Box -->
+          <div id="board-word-box" class="festive-card mystery-box">
+            <div id="board-word-hidden-view">
+              <span class="mystery-icon">🎁</span>
+              <div>
+                <strong>Hidden Word is Active!</strong>
+                <p>Listen carefully to the speaker and try to spot the secret vocabulary word.</p>
+              </div>
+            </div>
+            <div id="board-word-revealed-view" class="hidden">
+              <span class="revealed-label">✨ THE HIDDEN WORD WAS:</span>
+              <div id="board-revealed-word" class="revealed-word">WORD</div>
+              <div id="board-revealed-meta" class="revealed-meta"></div>
+              <div id="board-round-summary" class="round-summary-banner hidden"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Whiteboard Leaderboard -->
+        <aside class="festive-card board-leaderboard">
+          <h3>🏆 Christmas Leaderboard</h3>
+          <div id="board-score-list" class="leaderboard-list">
+            <p class="empty-msg">Players will appear once the teacher starts the game.</p>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Whiteboard Podium -->
+      <div id="board-podium" class="festive-card podium-screen hidden">
+        <div class="edition-pill">🌟 MERRY CHRISTMAS &amp; CONGRATULATIONS!</div>
+        <h2>🏆 Final Podium</h2>
+        <div id="podium-top3" class="podium-top3"></div>
+        <div id="podium-rest" class="podium-rest"></div>
+      </div>
+
+      <!-- Reconnect QR Modal -->
+      <div id="board-qr-modal" class="modal-backdrop hidden">
+        <div class="festive-card modal-card">
+          <h3>📲 Reconnect Teacher Mobile</h3>
+          <p>Game PIN: <strong id="modal-pin-text">----</strong></p>
+          <div id="modal-qr-container" class="qr-box"></div>
+          <div id="modal-join-url" class="url-preview"></div>
+          <button id="btn-close-qr-modal" class="btn btn-gold">Close</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. TEACHER MOBILE REMOTE ==================== -->
+    <section id="teacher-screen" class="screen hidden">
+      <!-- Teacher Login Card -->
+      <div id="teacher-login" class="festive-card teacher-login-card">
+        <div class="edition-pill">📱 TEACHER REMOTE ACCESS</div>
+        <h2>Connect to Game</h2>
+        <form id="teacher-login-form">
+          <div class="form-group">
+            <label for="teacher-pin-input">Game PIN (from Whiteboard)</label>
+            <input type="text" id="teacher-pin-input" inputmode="numeric" maxlength="4" placeholder="e.g. 4829" required />
+          </div>
+          <div class="form-group">
+            <label for="teacher-password-input">Teacher Password</label>
+            <input type="password" id="teacher-password-input" placeholder="Enter teacher password" required />
+          </div>
+          <p id="teacher-login-error" class="error-text hidden"></p>
+          <button type="submit" id="btn-teacher-connect" class="btn btn-gold btn-lg">
+            🎄 Connect Remote
+          </button>
+        </form>
+        <button id="btn-teacher-back-home" class="btn btn-ghost">← Back to Home</button>
+      </div>
+
+      <!-- Teacher Connected Workspace -->
+      <div id="teacher-workspace" class="teacher-workspace hidden">
+        <header class="teacher-topbar">
+          <div class="teacher-top-meta">
+            <span class="pin-badge">PIN: <strong id="teacher-pin-badge">----</strong></span>
+            <span id="teacher-round-badge" class="round-badge">Round 1</span>
+          </div>
+          <div class="teacher-top-actions">
+            <button id="btn-teacher-mute" class="btn-icon" title="Toggle Sound">🔊</button>
+            <button id="btn-teacher-finish" class="btn btn-sm btn-gold" title="End Game & Show Podium">🏆 Podium</button>
+            <button id="btn-teacher-logout" class="btn-icon" title="Disconnect">✖</button>
+          </div>
+        </header>
+
+        <nav class="teacher-tabs">
+          <button class="tab-btn active" data-tab="controls">🎮 Controls</button>
+          <button class="tab-btn" data-tab="notes">📓 Notes (<span id="notes-count">0</span>)</button>
+          <button class="tab-btn" data-tab="setup">⚙️ Setup</button>
+        </nav>
+
+        <!-- TAB 1: CONTROLS -->
+        <div id="teacher-tab-controls" class="teacher-tab-panel">
+          <div id="controls-need-setup" class="festive-card notice-card hidden">
+            <p>Add students or teams in <strong>Setup</strong> first to begin the game!</p>
+            <button id="btn-go-setup" class="btn btn-gold">Go to Setup</button>
+          </div>
+
+          <div id="controls-main">
+            <!-- Speaker bar -->
+            <div class="festive-card mobile-card">
+              <div class="row-between">
+                <div>
+                  <span class="micro-label">CURRENT SPEAKER</span>
+                  <div id="teacher-speaker-name" class="teacher-speaker-name">-</div>
+                </div>
+                <div class="speaker-select-wrap">
+                  <select id="teacher-speaker-select" aria-label="Change Speaker"></select>
+                </div>
+              </div>
+              <div class="action-row mt-8">
+                <button id="btn-roll-dice" class="btn btn-gold btn-lg">🎲 Roll Dice (Topic &amp; Word)</button>
+              </div>
+              <div id="reroll-row" class="reroll-row hidden">
+                <button id="btn-reroll-topic" class="btn btn-outline btn-sm">🎲 Reroll Topic</button>
+                <button id="btn-reroll-word" class="btn btn-outline btn-sm">🔄 Reroll Word</button>
+              </div>
+            </div>
+
+            <!-- Topic & Secret Word -->
+            <div id="teacher-secret-card" class="festive-card mobile-card secret-card hidden">
+              <div class="topic-mini">
+                <span id="teacher-topic-badge" class="topic-pool-pill">Topic</span>
+                <div id="teacher-topic-title" class="topic-mini-title">-</div>
+              </div>
+
+              <div class="secret-word-panel">
+                <div class="row-between">
+                  <span class="micro-label">🤫 SECRET HIDDEN WORD (TEACHER ONLY)</span>
+                  <span id="teacher-word-unit" class="unit-pill">2º BACH</span>
+                </div>
+                <div id="teacher-hidden-word" class="teacher-secret-word">WORD</div>
+                <div class="meaning-row">
+                  <button id="btn-toggle-meaning" class="btn btn-ghost btn-xs">👁️ Show/Hide Translation</button>
+                  <span id="teacher-word-meaning" class="meaning-text hidden"></span>
+                </div>
+                <button id="btn-flash-speaker" class="btn btn-crimson">
+                  📲 Show Word Full-Screen to Speaker
+                </button>
+              </div>
+            </div>
+
+            <!-- Timer & Live Speech Recognition -->
+            <div id="teacher-mic-card" class="festive-card mobile-card hidden">
+              <div class="row-between">
+                <div>
+                  <span class="micro-label">TIMER &amp; LIVE MIC</span>
+                  <div id="teacher-timer-readout" class="teacher-timer">01:00</div>
+                </div>
+                <div id="speech-detection-pill" class="detection-pill pill-idle">
+                  🎙️ Ready
+                </div>
+              </div>
+
+              <div class="mic-actions">
+                <button id="btn-start-speaking" class="btn btn-emerald btn-lg">▶️ Start Timer &amp; Mic</button>
+                <button id="btn-stop-speaking" class="btn btn-crimson hidden">⏹️ Stop Early</button>
+                <button id="btn-restart-mic" class="btn btn-outline btn-sm hidden">🎙️ Restart Mic</button>
+              </div>
+
+              <p id="speech-warning" class="warning-text hidden"></p>
+
+              <div class="transcript-wrap">
+                <div class="row-between">
+                  <span class="micro-label">LIVE ENGLISH TRANSCRIPT</span>
+                  <span id="speech-lang-badge" class="micro-label">en-GB</span>
+                </div>
+                <div id="teacher-transcript-box" class="transcript-box">
+                  Tap "Start Timer &amp; Mic" when the student begins speaking…
+                </div>
+              </div>
+            </div>
+
+            <!-- Private Teacher Notes -->
+            <div id="teacher-notes-card" class="festive-card mobile-card">
+              <label for="teacher-round-notes" class="micro-label">📓 PRIVATE TEACHER'S NOTES (ERRORS / FEEDBACK)</label>
+              <textarea id="teacher-round-notes" rows="2" placeholder="Note grammar/pronunciation mistakes to review later (private, never shown on board)…"></textarea>
+            </div>
+
+            <!-- Scoring Panel -->
+            <div id="teacher-scoring-card" class="festive-card mobile-card scoring-card hidden">
+              <div class="row-between">
+                <h4>🏁 Turn Results &amp; Scoring</h4>
+                <button id="btn-reveal-word-board" class="btn btn-gold btn-sm">🎁 Reveal Word on Board</button>
+              </div>
+
+              <label class="said-word-check">
+                <input type="checkbox" id="chk-said-word" />
+                <span>Did the speaker say the hidden word?</span>
+                <span id="auto-detect-tag" class="auto-tag">Manual</span>
+              </label>
+
+              <div class="guessers-header">
+                <span>Who guessed the hidden word?</span>
+                <div class="quick-guess-btns">
+                  <button type="button" id="btn-guess-all" class="btn btn-ghost btn-xs">All</button>
+                  <button type="button" id="btn-guess-none" class="btn btn-ghost btn-xs">None</button>
+                </div>
+              </div>
+              <div id="teacher-guesser-list" class="guesser-grid"></div>
+
+              <button id="btn-save-scores" class="btn btn-emerald btn-lg mt-10">
+                💾 Save Scores &amp; Next Turn
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: NOTES LOG -->
+        <div id="teacher-tab-notes" class="teacher-tab-panel hidden">
+          <div class="festive-card mobile-card">
+            <div class="row-between">
+              <h3>📓 Class Error &amp; Feedback Log</h3>
+            </div>
+            <div class="action-row mt-8">
+              <button id="btn-copy-notes" class="btn btn-gold btn-sm">📋 Copy All Notes</button>
+              <button id="btn-download-notes" class="btn btn-outline btn-sm">⬇️ Download .txt</button>
+            </div>
+            <div id="notes-log-list" class="notes-log-list">
+              <p class="empty-msg">No saved rounds yet.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: SETUP -->
+        <div id="teacher-tab-setup" class="teacher-tab-panel hidden">
+          <form id="teacher-setup-form" class="festive-card mobile-card">
+            <h3>⚙️ Game Setup</h3>
+
+            <div class="form-group">
+              <label>Participant Mode</label>
+              <div class="segmented-row">
+                <button type="button" class="seg-btn active" data-mode="students">👤 Students</button>
+                <button type="button" class="seg-btn" data-mode="teams">🎄 Teams</button>
+              </div>
+              <button type="button" id="btn-preset-teams" class="btn btn-ghost btn-xs hidden">
+                ✨ Fill Christmas Teams (Reindeer, Elves, Snowmen, Santas)
+              </button>
+            </div>
+
+            <div class="form-group">
+              <label for="setup-players-input">Names (comma separated)</label>
+              <textarea id="setup-players-input" rows="2" placeholder="e.g. Ana, Luis, Martha, Paul" required></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="inline-check">
+                <input type="checkbox" id="setup-shuffle-order" />
+                <span>Shuffle turn order randomly</span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label for="setup-timer-input">⏱️ Speaking Timer (seconds)</label>
+              <div class="pill-row">
+                <button type="button" class="time-pill" data-sec="45">45s</button>
+                <button type="button" class="time-pill active" data-sec="60">60s</button>
+                <button type="button" class="time-pill" data-sec="90">90s</button>
+                <button type="button" class="time-pill" data-sec="120">120s</button>
+                <input type="number" id="setup-timer-input" min="15" max="300" value="60" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>📚 Vocabulary Pools (<span id="setup-vocab-count">0</span> words)</label>
+              <div class="check-stack">
+                <label class="inline-check"><input type="checkbox" class="vocab-pool-chk" value="2BACH" checked /> 2º BACH (Units 1–3)</label>
+                <label class="inline-check"><input type="checkbox" class="vocab-pool-chk" value="1BACH" checked /> 1º BACH (Units 1–8)</label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>🎲 Topic Pools (<span id="setup-topic-count">0</span> topics)</label>
+              <div class="check-stack">
+                <label class="inline-check"><input type="checkbox" class="topic-pool-chk" value="christmas" checked /> 🎄 Christmas Edition</label>
+                <label class="inline-check"><input type="checkbox" class="topic-pool-chk" value="pau" checked /> 🎓 PAU 2026–2027</label>
+                <label class="inline-check"><input type="checkbox" class="topic-pool-chk" value="bach2" checked /> 📘 2º BACH (Units 1–3)</label>
+                <label class="inline-check"><input type="checkbox" class="topic-pool-chk" value="classic" checked /> ⭐ Classic Topics</label>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="setup-speech-lang">🎙️ Speech Recognition Accent</label>
+              <select id="setup-speech-lang">
+                <option value="en-GB" selected>British English (en-GB)</option>
+                <option value="en-US">American English (en-US)</option>
+              </select>
+            </div>
+
+            <button type="submit" id="btn-apply-setup" class="btn btn-gold btn-lg">
+              🎄 Start / Update Game
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Full-Screen Speaker Flash Overlay -->
+      <div id="speaker-flash-overlay" class="flash-overlay hidden">
+        <div class="flash-content">
+          <div class="edition-pill">🤫 YOUR HIDDEN WORD</div>
+          <div id="flash-word-text" class="flash-word">WORD</div>
+          <div id="flash-word-unit" class="flash-unit">2º BACH · Unit 1</div>
+          <div id="flash-word-meaning" class="flash-meaning hidden"></div>
+          <div class="flash-actions">
+            <button id="btn-flash-toggle-meaning" class="btn btn-outline">Show Translation</button>
+            <button id="btn-close-flash" class="btn btn-gold btn-lg">Hide &amp; Return to Controls</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/vendor/qrcode.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
