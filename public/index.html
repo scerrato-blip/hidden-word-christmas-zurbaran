@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Hidden Word — Christmas Edition · 2º Bachillerato</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -17,6 +17,18 @@
     <span class="bulb b-green"></span><span class="bulb b-blue"></span><span class="bulb b-red"></span>
     <span class="bulb b-gold"></span><span class="bulb b-green"></span><span class="bulb b-blue"></span>
   </div>
+
+  <button
+    type="button"
+    id="btn-global-fullscreen"
+    class="global-fullscreen-btn"
+    title="Toggle Fullscreen"
+    aria-label="Toggle Fullscreen"
+    aria-pressed="false"
+  >
+    <span class="fs-icon" aria-hidden="true">⛶</span>
+    <span class="fs-label">Fullscreen</span>
+  </button>
 
   <main class="app-shell">
     <!-- ==================== 1. LANDING SCREEN ==================== -->
@@ -108,7 +120,6 @@
           <button id="btn-board-show-qr" class="btn-icon" title="Show QR Code to connect Teacher Mobile">📲 QR</button>
           <button id="btn-board-music" class="btn-icon" title="Toggle Christmas Background Music">🎵 Music: OFF</button>
           <button id="btn-board-mute" class="btn-icon" title="Toggle Sound Effects">🔊 SFX</button>
-          <button id="btn-board-fullscreen" class="btn-icon" title="Toggle Fullscreen">⛶</button>
           <button id="btn-board-home" class="btn-icon" title="Exit to Home">🏠</button>
         </div>
       </header>

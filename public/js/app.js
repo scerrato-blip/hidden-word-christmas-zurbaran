@@ -1316,13 +1316,69 @@ function bindEvents() {
   $("btn-board-mute").addEventListener("click", toggleMute);
   $("btn-teacher-mute").addEventListener("click", toggleMute);
 
-  $("btn-board-fullscreen").addEventListener("click", () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
-  });
+  function isNativeFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+
+  function syncFullscreenButton() {
+    const btn = $("btn-global-fullscreen");
+    if (!btn) return;
+    const active = isNativeFullscreen() || document.body.classList.contains("pseudo-fullscreen");
+    btn.classList.toggle("is-fullscreen", active);
+    btn.setAttribute("aria-pressed", String(active));
+    const icon = btn.querySelector(".fs-icon");
+    const label = btn.querySelector(".fs-label");
+    if (icon) icon.textContent = active ? "✕" : "⛶";
+    if (label) label.textContent = active ? "Exit" : "Fullscreen";
+  }
+
+  function setupGlobalFullscreen() {
+    const btn = $("btn-global-fullscreen");
+    if (!btn) return;
+
+    const enterExpandedFallback = () => {
+      if (window.self !== window.top) {
+        const opened = window.open(window.location.href, "_blank", "noopener");
+        if (opened) return;
+      }
+      document.body.classList.add("pseudo-fullscreen");
+      window.scrollTo(0, 0);
+      syncFullscreenButton();
+    };
+
+    btn.addEventListener("click", () => {
+      if (isNativeFullscreen()) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+        document.body.classList.remove("pseudo-fullscreen");
+        Promise.resolve(exitFn?.call(document)).catch(() => {}).finally(syncFullscreenButton);
+        return;
+      }
+
+      if (document.body.classList.contains("pseudo-fullscreen")) {
+        document.body.classList.remove("pseudo-fullscreen");
+        syncFullscreenButton();
+        return;
+      }
+
+      const root = document.documentElement;
+      const reqFn = root.requestFullscreen || root.webkitRequestFullscreen;
+      if (typeof reqFn === "function") {
+        try {
+          Promise.resolve(reqFn.call(root)).then(syncFullscreenButton).catch(enterExpandedFallback);
+          return;
+        } catch {
+          // Fall through to fallback
+        }
+      }
+      enterExpandedFallback();
+    });
+
+    document.addEventListener("fullscreenchange", syncFullscreenButton);
+    document.addEventListener("webkitfullscreenchange", syncFullscreenButton);
+    syncFullscreenButton();
+  }
+
+  setupGlobalFullscreen();
 
   $("btn-board-show-rules").addEventListener("click", () => {
     $("board-rules-modal").classList.remove("hidden");
