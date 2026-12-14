@@ -414,3 +414,38 @@ test("session-core random rotation visits every player once and ends on podium a
   assert.deepEqual([...seenSpeakers].sort((a, b) => a - b), [0, 1, 2]);
   assert.equal(lastState.phase, "podium");
 });
+
+test("session-core supports forcedPin for Durable Object routing and timing-safe password check", async () => {
+  const store = makeMemoryStore();
+  const expectedPassword = "zurbaran2026";
+
+  const createRes = await handleSessionRequest(
+    new Request("http://localhost/api/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create" }),
+    }),
+    { store, expectedPassword, forcedPin: "4242" }
+  );
+  assert.equal(createRes.status, 201);
+  const created = await createRes.json();
+  assert.equal(created.pin, "4242");
+
+  const wrongGet = await handleSessionRequest(
+    new Request("http://localhost/api/session?pin=4242&role=teacher", {
+      headers: { "x-teacher-password": "zurbaran2025" },
+    }),
+    { store, expectedPassword }
+  );
+  assert.equal(wrongGet.status, 401);
+
+  const rightGet = await handleSessionRequest(
+    new Request("http://localhost/api/session?pin=4242&role=teacher", {
+      headers: { "x-teacher-password": "zurbaran2026" },
+    }),
+    { store, expectedPassword }
+  );
+  assert.equal(rightGet.status, 200);
+  const rightJson = await rightGet.json();
+  assert.equal(rightJson.pin, "4242");
+});

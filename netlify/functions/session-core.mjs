@@ -149,15 +149,48 @@ function createInitialState(pin, now) {
   };
 }
 
+function randomPin() {
+  if (globalThis.crypto?.getRandomValues) {
+    const arr = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(arr);
+    return String(1000 + (arr[0] % 9000));
+  }
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+async function timingSafeEqualStr(a, b) {
+  const strA = String(a ?? "");
+  const strB = String(b ?? "");
+  if (globalThis.crypto?.subtle) {
+    const enc = new TextEncoder();
+    const [hashA, hashB] = await Promise.all([
+      globalThis.crypto.subtle.digest("SHA-256", enc.encode(strA)),
+      globalThis.crypto.subtle.digest("SHA-256", enc.encode(strB)),
+    ]);
+    if (typeof globalThis.crypto.subtle.timingSafeEqual === "function") {
+      return globalThis.crypto.subtle.timingSafeEqual(hashA, hashB);
+    }
+    const viewA = new Uint8Array(hashA);
+    const viewB = new Uint8Array(hashB);
+    let diff = 0;
+    for (let i = 0; i < viewA.length; i++) diff |= viewA[i] ^ viewB[i];
+    return diff === 0;
+  }
+  if (strA.length !== strB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < strA.length; i++) diff |= strA.charCodeAt(i) ^ strB.charCodeAt(i);
+  return diff === 0;
+}
+
 async function generateUniquePin(store, now) {
   for (let i = 0; i < 15; i++) {
-    const pin = String(Math.floor(1000 + Math.random() * 9000));
+    const pin = randomPin();
     const existing = await store.get(pin);
     if (!existing || (existing.expiresAt && existing.expiresAt < now)) {
       return pin;
     }
   }
-  return String(Math.floor(1000 + Math.random() * 9000));
+  return randomPin();
 }
 
 function isValidPin(pin) {
@@ -363,7 +396,7 @@ function applyBoardAction(state, body, now) {
   return { error: "Unsupported boardAction.", status: 400 };
 }
 
-export async function handleSessionRequest(req, { store, expectedPassword }) {
+export async function handleSessionRequest(req, { store, expectedPassword, forcedPin = null }) {
   const url = new URL(req.url);
   const now = Date.now();
   const password = (req.headers.get("x-teacher-password") || "").trim();
@@ -383,7 +416,7 @@ export async function handleSessionRequest(req, { store, expectedPassword }) {
     }
 
     if (role === "teacher") {
-      if (password !== validPassword) {
+      if (!(await timingSafeEqualStr(password, validPassword))) {
         return jsonResponse({ error: "Invalid teacher password." }, 401);
       }
       return jsonResponse({ ok: true, pin, state, serverNow: now });
@@ -408,7 +441,7 @@ export async function handleSessionRequest(req, { store, expectedPassword }) {
     const action = body?.action;
 
     if (action === "create") {
-      const pin = await generateUniquePin(store, now);
+      const pin = isValidPin(forcedPin) ? forcedPin : await generateUniquePin(store, now);
       const state = createInitialState(pin, now);
       await store.set(pin, state);
       return jsonResponse({
@@ -446,7 +479,7 @@ export async function handleSessionRequest(req, { store, expectedPassword }) {
       });
     }
 
-    if (password !== validPassword) {
+    if (!(await timingSafeEqualStr(password, validPassword))) {
       return jsonResponse({ error: "Invalid teacher password." }, 401);
     }
 
